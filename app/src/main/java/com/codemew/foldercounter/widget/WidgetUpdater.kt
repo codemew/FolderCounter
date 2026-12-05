@@ -9,6 +9,8 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import com.codemew.foldercounter.R
+import com.codemew.foldercounter.appearance.ColorTheme
+import com.codemew.foldercounter.appearance.GlassLevels
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
 import com.codemew.foldercounter.data.Totals
@@ -29,6 +31,7 @@ object WidgetUpdater {
         val folded: Boolean?,
         val tracking: Boolean,
         val opacity: Float,
+        val theme: ColorTheme,
     )
 
     suspend fun updateAll(context: Context) {
@@ -52,6 +55,7 @@ object WidgetUpdater {
             folded = prefs.lastFolded,
             tracking = prefs.trackingEnabled,
             opacity = prefs.widgetOpacity,
+            theme = prefs.widgetTheme ?: prefs.appTheme,
         )
     }
 
@@ -94,19 +98,38 @@ object WidgetUpdater {
                 ),
             )
 
+            val theme = data.theme
             val (stateText, stateColor) = when {
-                !data.tracking -> R.string.paused to 0xFF8A8FA3.toInt()
-                data.folded == true -> R.string.state_folded to context.getColor(R.color.fold_accent)
-                data.folded == false -> R.string.state_unfolded to context.getColor(R.color.unfold_accent)
-                else -> R.string.state_unknown to 0xFF8A8FA3.toInt()
+                !data.tracking -> R.string.paused to R.color.idle
+                data.folded == true -> R.string.state_folded to theme.fold
+                data.folded == false -> R.string.state_unfolded to theme.unfold
+                else -> R.string.state_unknown to R.color.idle
             }
             setTextViewText(R.id.state_text, context.getString(stateText))
-            setInt(R.id.state_dot, "setColorFilter", stateColor)
 
-            setInt(R.id.widget_bg, "setImageAlpha", (data.opacity * 255).toInt().coerceIn(0, 255))
+            // Colours are passed as resources: the launcher resolves them when it draws, so the
+            // Wallpaper theme follows wallpaper changes without the app running.
+            setColor(R.id.state_dot, "setColorFilter", stateColor)
+            setColor(R.id.widget_bg, "setColorFilter", theme.glass)
+            setColor(R.id.widget_glow_fold, "setColorFilter", theme.fold)
+            setColor(R.id.widget_glow_unfold, "setColorFilter", theme.unfold)
+            setColor(R.id.fold_icon, "setColorFilter", theme.fold)
+            setColor(R.id.unfold_icon, "setColorFilter", theme.unfold)
+            setColor(R.id.fold_label, "setTextColor", theme.fold)
+            setColor(R.id.unfold_label, "setTextColor", theme.unfold)
+            setColor(R.id.unfolds_small, "setTextColor", theme.unfold)
+
+            // Transparency fades the body, glows and sheen; the rim and top highlight always stay.
+            setInt(R.id.widget_bg, "setImageAlpha", GlassLevels.imageAlpha(data.opacity))
+            setInt(R.id.widget_glow_fold, "setImageAlpha", GlassLevels.imageAlpha(data.opacity, GLOW))
+            setInt(R.id.widget_glow_unfold, "setImageAlpha", GlassLevels.imageAlpha(data.opacity, GLOW))
+            setInt(R.id.widget_sheen, "setImageAlpha", GlassLevels.imageAlpha(data.opacity))
             setOnClickPendingIntent(android.R.id.background, openApp(context))
         }
     }
+
+    /** Glows are a touch softer than the body so the numbers on top stay crisp. */
+    private const val GLOW = 0.85f
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context,

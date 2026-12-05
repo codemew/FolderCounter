@@ -3,8 +3,12 @@
 A lightweight Android app that counts how many times you fold and unfold your Samsung Galaxy foldable.
 It is built for the **Galaxy Z Fold 8** and works on other Samsung foldables (Galaxy Fold, Z Fold 2–7, Z Flip series).
 
-- **Glass UI**: the app window is translucent. One UI blurs your home screen behind it, and frosted cards sit on top.
-- **Home screen widget**: shows total folds and unfolds, today's numbers and the current state. It has three layouts that switch as you resize it, and an adjustable background opacity from 0% to 100%.
+- **Liquid glass UI**: the app window is translucent. One UI blurs your home screen behind it, and glass cards
+  with specular rims and edge light sit on top.
+- **Color themes**: Aurora, Ocean, Sunset, Forest, Blossom, Graphite, or Wallpaper (Material You colors from your wallpaper).
+  Transparency and frost (blur strength) are adjustable.
+- **Home screen widget**: shows total folds and unfolds, today's numbers and the current state. It has three layouts
+  that switch as you resize it. It can match the app's theme or use its own, with transparency from solid to fully clear.
 - **Detailed stats in the app**:
   - live hinge angle and posture (Folded / Flex mode / Unfolded), and how long the current state has lasted
   - total folds and unfolds, today's counts and the change from yesterday
@@ -45,6 +49,14 @@ Book-style foldables switch between a tall cover screen and a nearly square inne
 2. Allow the notification when asked. It's a silent, minimum-priority notification showing today's count.
 3. In the app's **Tracking** card, tap **Battery: set to Unrestricted**, then choose
    *App info → Battery → Unrestricted*. Otherwise One UI may put the app to sleep and miss folds.
+
+### Turning the notification off
+
+Android requires a visible notification for a foreground service, the kind of background work it keeps alive.
+If you switch **Notification** off in the Tracking card, the app posts no notification at all and counts with a
+plain background service instead. Android stops such services about a minute after you leave an app, unless the
+app's battery use is **Unrestricted**. So with the notification off, step 3 above is required. The app shows the
+battery row until it's set.
 
 ## Building
 
@@ -101,13 +113,16 @@ Then start the first release from *Actions → Build & Release → Run workflow*
 
 ```
 app/src/main/java/com/codemew/foldercounter/
+├── appearance/  ColorTheme (theme colors as resources), GlassLevels (transparency and blur math)
 ├── data/        FoldRepository (SQLite), Stats (pure statistics functions), Prefs
 ├── tracking/    FoldTrackingService, FoldStateMachine (hysteresis), FoldDetector (hinge sensor / display),
 │                LiveState (live feed to the UI), BootReceiver, TrackingNotification
 ├── widget/      FoldWidgetProvider, WidgetUpdater (responsive RemoteViews)
-└── ui/          MainActivity, DashboardScreen, DashboardViewModel, components/ (glass cards, charts, hinge visual)
+└── ui/          MainActivity, DashboardScreen, AppearanceCard, DashboardViewModel,
+                 components/ (liquid glass, controls and theme picker, charts, hinge visual)
 .github/workflows/release.yml   automatic signed releases from main
 scripts/setup-release-signing.sh   one-time creation of the release key and its GitHub secrets
 ```
 
-Compose previews for the cover screen and the inner screen are in `ui/Previews.kt`.
+Compose previews for the cover screen, the inner screen and a second theme are in `ui/Previews.kt`.
+Theme colors live in `res/values/colors.xml`; to add a theme, add four colors there and an entry to `ColorTheme`.

@@ -63,7 +63,33 @@
     <string name="battery_desc">Stops One UI from putting the counter to sleep.</string>
     <string name="notif_perm_title">Allow notification</string>
     <string name="notif_perm_desc">Shows today\'s count in the tracking notification.</string>
-    <string name="widget_opacity">Widget background</string>
+    <string name="notifications">Notification</string>
+    <string name="notifications_on_desc">Silent, shows today\'s count.</string>
+    <string name="notifications_off_desc">Off. Counting runs without a notification, so it needs Battery set to Unrestricted to keep going while the app is closed.</string>
+
+    <!-- Appearance -->
+    <string name="appearance">Appearance</string>
+    <string name="appearance_app">App</string>
+    <string name="appearance_widget">Widget</string>
+    <string name="color_theme">Color theme</string>
+    <string name="transparency">Transparency</string>
+    <string name="transparency_desc">How much of the home screen shows through the glass.</string>
+    <string name="frost">Frost</string>
+    <string name="frost_desc">How strongly the home screen behind the app is blurred.</string>
+    <string name="frost_unavailable">Blur is off on this phone right now (battery saver or reduced effects).</string>
+    <string name="widget_transparency_desc">Applies to every Fold Counter widget.</string>
+    <string name="match_app">Match app</string>
+    <string name="match_app_short">App</string>
+    <string name="widget_preview">Widget preview</string>
+    <string name="theme_selected">Selected</string>
+    <string name="theme_aurora">Aurora</string>
+    <string name="theme_ocean">Ocean</string>
+    <string name="theme_sunset">Sunset</string>
+    <string name="theme_forest">Forest</string>
+    <string name="theme_blossom">Blossom</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_wallpaper">Wallpaper</string>
+
     <string name="reset_data">Reset all data</string>
     <string name="reset_title">Reset all data?</string>
     <string name="reset_message">This permanently deletes every recorded fold and unfold.</string>

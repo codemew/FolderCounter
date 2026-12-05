@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Thin light edge that keeps the glass shape readable even at 0% background opacity. -->
+<!-- Thin light edge that keeps the glass shape readable even when the widget is fully transparent. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <corners android:radius="@android:dimen/system_app_widget_background_radius" />
     <solid android:color="@android:color/transparent" />
-    <stroke android:width="1dp" android:color="@color/glass_stroke" />
+    <stroke android:width="1dp" android:color="#47FFFFFF" />
 </shape>

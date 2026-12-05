@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,13 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -52,23 +49,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codemew.foldercounter.R
+import com.codemew.foldercounter.appearance.ColorTheme
 import com.codemew.foldercounter.data.DashboardStats
 import com.codemew.foldercounter.data.EventType
 import com.codemew.foldercounter.data.FoldEvent
 import com.codemew.foldercounter.tracking.DetectionSource
 import com.codemew.foldercounter.tracking.LiveFoldState
 import com.codemew.foldercounter.tracking.Posture
+import com.codemew.foldercounter.ui.components.Chevron
 import com.codemew.foldercounter.ui.components.GlassBackdrop
 import com.codemew.foldercounter.ui.components.GlassCard
+import com.codemew.foldercounter.ui.components.GlassSwitch
 import com.codemew.foldercounter.ui.components.HingeVisual
 import com.codemew.foldercounter.ui.components.HourlyBars
 import com.codemew.foldercounter.ui.components.IconBadge
 import com.codemew.foldercounter.ui.components.LegendItem
 import com.codemew.foldercounter.ui.components.ProgressRing
 import com.codemew.foldercounter.ui.components.SectionLabel
+import com.codemew.foldercounter.ui.components.SettingRow
 import com.codemew.foldercounter.ui.components.SplitBar
 import com.codemew.foldercounter.ui.components.StatusPill
 import com.codemew.foldercounter.ui.components.WeekBars
+import com.codemew.foldercounter.ui.components.glassChip
 import com.codemew.foldercounter.ui.theme.FoldColors
 import com.codemew.foldercounter.ui.theme.FoldType
 import java.time.Instant
@@ -84,8 +86,15 @@ data class DeviceStatus(
 
 class DashboardActions(
     val onTrackingChange: (Boolean) -> Unit = {},
-    val onOpacityChange: (Float) -> Unit = {},
-    val onOpacityChangeFinished: () -> Unit = {},
+    val onNotificationsChange: (Boolean) -> Unit = {},
+    val onAppThemeChange: (ColorTheme) -> Unit = {},
+    /** null: follow the app's theme. */
+    val onWidgetThemeChange: (ColorTheme?) -> Unit = {},
+    val onAppTransparencyChange: (Float) -> Unit = {},
+    val onFrostChange: (Float) -> Unit = {},
+    val onWidgetTransparencyChange: (Float) -> Unit = {},
+    /** Any appearance slider was let go: time to save. */
+    val onSliderReleased: () -> Unit = {},
     val onFixBattery: () -> Unit = {},
     val onAllowNotifications: () -> Unit = {},
     val onReset: () -> Unit = {},
@@ -127,7 +136,8 @@ fun DashboardScreen(
                         TotalsRow(stats)
                         TodayCard(stats)
                         MilestoneCard(stats)
-                        SettingsCard(live, settings, device, actions)
+                        TrackingCard(live, settings, device, actions)
+                        AppearanceCard(settings, stats, blurEnabled, actions)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
                         HourlyCard(stats, now, zone)
@@ -145,7 +155,8 @@ fun DashboardScreen(
                 InsightsCard(stats, zone)
                 MilestoneCard(stats)
                 RecentCard(stats, now, zone)
-                SettingsCard(live, settings, device, actions)
+                TrackingCard(live, settings, device, actions)
+                AppearanceCard(settings, stats, blurEnabled, actions)
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -252,12 +263,15 @@ private fun HeroCard(live: LiveFoldState, stats: DashboardStats, now: Long, acti
     }
 }
 
+/** An accent-coloured glass capsule: tinted body, bright top sheen and rim. */
 @Composable
 private fun PillButton(text: String, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(CircleShape)
             .background(FoldColors.Unfold)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent, Color.White.copy(alpha = 0.12f))))
+            .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 7.dp),
     ) {
@@ -320,8 +334,7 @@ private fun TodayCard(stats: DashboardStats) {
                 Text(
                     stringResource(R.string.vs_yesterday, "$sign${Format.count(delta)}"),
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .glassChip(CircleShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -421,8 +434,7 @@ private fun InsightsCard(stats: DashboardStats, zone: ZoneId) {
 private fun InsightTile(label: String, value: String, modifier: Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.05f))
+            .glassChip(RoundedCornerShape(18.dp), fill = Color.White.copy(alpha = 0.05f))
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Text(label, style = FoldType.Caption.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -543,7 +555,7 @@ private fun RecentRow(event: FoldEvent, previous: FoldEvent?, now: Long, zone: Z
 }
 
 @Composable
-private fun SettingsCard(
+private fun TrackingCard(
     live: LiveFoldState,
     settings: SettingsState,
     device: DeviceStatus,
@@ -565,17 +577,24 @@ private fun SettingsCard(
                 },
             ),
         ) {
-            Switch(
-                checked = settings.trackingEnabled,
-                onCheckedChange = actions.onTrackingChange,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = FoldColors.Unfold,
-                    checkedThumbColor = FoldColors.Deep,
-                    uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
-                    uncheckedThumbColor = Color.White.copy(alpha = 0.6f),
-                    uncheckedBorderColor = Color.White.copy(alpha = 0.2f),
-                ),
-            )
+            GlassSwitch(checked = settings.trackingEnabled, onCheckedChange = actions.onTrackingChange)
+        }
+
+        SettingRow(
+            title = stringResource(R.string.notifications),
+            subtitle = stringResource(
+                if (settings.notificationsEnabled) R.string.notifications_on_desc else R.string.notifications_off_desc,
+            ),
+        ) {
+            GlassSwitch(checked = settings.notificationsEnabled, onCheckedChange = actions.onNotificationsChange)
+        }
+
+        if (settings.notificationsEnabled && device.notificationsBlocked) {
+            SettingRow(
+                title = stringResource(R.string.notif_perm_title),
+                subtitle = stringResource(R.string.notif_perm_desc),
+                onClick = actions.onAllowNotifications,
+            ) { Chevron() }
         }
 
         if (device.batteryRestricted) {
@@ -585,37 +604,6 @@ private fun SettingsCard(
                 onClick = actions.onFixBattery,
             ) { Chevron() }
         }
-
-        if (device.notificationsBlocked) {
-            SettingRow(
-                title = stringResource(R.string.notif_perm_title),
-                subtitle = stringResource(R.string.notif_perm_desc),
-                onClick = actions.onAllowNotifications,
-            ) { Chevron() }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.widget_opacity), style = FoldType.Body, modifier = Modifier.weight(1f))
-            Text(
-                stringResource(R.string.percent, (settings.widgetOpacity * 100).toInt()),
-                style = FoldType.Caption.copy(color = FoldColors.TextSecondary),
-            )
-        }
-        val sliderState = rememberSliderState(value = settings.widgetOpacity)
-        Slider(
-            state = sliderState,
-            onValueChange = {
-                sliderState.value = it
-                actions.onOpacityChange(it)
-            },
-            onValueChangeFinished = actions.onOpacityChangeFinished,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = FoldColors.Unfold,
-                inactiveTrackColor = Color.White.copy(alpha = 0.12f),
-            ),
-        )
 
         TextButton(onClick = { confirmReset = true }, contentPadding = PaddingValues(horizontal = 0.dp)) {
             Text(stringResource(R.string.reset_data), color = FoldColors.Danger, fontWeight = FontWeight.Medium)
@@ -639,35 +627,6 @@ private fun SettingsCard(
             containerColor = FoldColors.Surface,
         )
     }
-}
-
-@Composable
-private fun SettingRow(
-    title: String,
-    subtitle: String,
-    onClick: (() -> Unit)? = null,
-    trailing: @Composable () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = FoldType.Body)
-            Text(subtitle, style = FoldType.Caption)
-        }
-        Spacer(Modifier.width(12.dp))
-        trailing()
-    }
-}
-
-@Composable
-private fun Chevron() {
-    Text("›", fontSize = 22.sp, color = FoldColors.TextTertiary)
 }
 
 private const val RECENT_SHOWN = 15

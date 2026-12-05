@@ -96,13 +96,15 @@ fun HourlyBars(values: List<Int>, currentHour: Int, color: Color, modifier: Modi
     }
 }
 
-/** Seven days of paired bars: folds (violet) and unfolds (cyan), with the unfold count on top. */
+/** Seven days of paired bars, folds and unfolds in their theme colours, with the higher count on top. */
 @Composable
 fun WeekBars(days: List<DayCount>, modifier: Modifier = Modifier) {
     val entrance = rememberEntrance()
     val measurer = rememberTextMeasurer()
     val valueStyle = TextStyle(fontSize = 10.sp, color = FoldColors.TextSecondary, fontWeight = FontWeight.Medium)
     val locale = LocalConfiguration.current.locales[0]
+    val foldColor = FoldColors.Fold
+    val unfoldColor = FoldColors.Unfold
 
     Column(modifier) {
         Canvas(
@@ -126,8 +128,8 @@ fun WeekBars(days: List<DayCount>, modifier: Modifier = Modifier) {
                 fun heightOf(v: Int) = if (v == 0) minBar else (v / max.toFloat() * chartHeight * entrance).coerceAtLeast(minBar)
                 val fh = heightOf(day.folds)
                 val uh = heightOf(day.unfolds)
-                pill(if (day.folds == 0) EmptyBar else barBrush(FoldColors.Fold, size.height - fh, size.height), foldX, bar, fh)
-                pill(if (day.unfolds == 0) EmptyBar else barBrush(FoldColors.Unfold, size.height - uh, size.height), unfoldX, bar, uh)
+                pill(if (day.folds == 0) EmptyBar else barBrush(foldColor, size.height - fh, size.height), foldX, bar, fh)
+                pill(if (day.unfolds == 0) EmptyBar else barBrush(unfoldColor, size.height - uh, size.height), unfoldX, bar, uh)
 
                 if (day.unfolds > 0 || day.folds > 0) {
                     val label = measurer.measure(maxOf(day.folds, day.unfolds).toString(), valueStyle)
@@ -168,6 +170,8 @@ fun WeekBars(days: List<DayCount>, modifier: Modifier = Modifier) {
 fun SplitBar(unfoldedMs: Long, foldedMs: Long, modifier: Modifier = Modifier) {
     val total = (unfoldedMs + foldedMs).coerceAtLeast(1)
     val share by animateFloatAsState(unfoldedMs / total.toFloat(), tween(700), label = "split")
+    val foldColor = FoldColors.Fold
+    val unfoldColor = FoldColors.Unfold
     Canvas(
         modifier
             .fillMaxWidth()
@@ -182,7 +186,7 @@ fun SplitBar(unfoldedMs: Long, foldedMs: Long, modifier: Modifier = Modifier) {
         val unfoldW = (size.width - gap) * share
         if (unfoldW > 0f) {
             drawRoundRect(
-                Brush.horizontalGradient(listOf(FoldColors.Unfold, FoldColors.Unfold.copy(alpha = 0.7f))),
+                Brush.horizontalGradient(listOf(unfoldColor, unfoldColor.copy(alpha = 0.7f))),
                 size = Size(unfoldW, size.height),
                 cornerRadius = r,
             )
@@ -190,7 +194,7 @@ fun SplitBar(unfoldedMs: Long, foldedMs: Long, modifier: Modifier = Modifier) {
         val foldW = size.width - unfoldW - gap
         if (foldW > 0f) {
             drawRoundRect(
-                Brush.horizontalGradient(listOf(FoldColors.Fold.copy(alpha = 0.7f), FoldColors.Fold)),
+                Brush.horizontalGradient(listOf(foldColor.copy(alpha = 0.7f), foldColor)),
                 topLeft = Offset(unfoldW + gap, 0f),
                 size = Size(foldW, size.height),
                 cornerRadius = r,
@@ -199,10 +203,12 @@ fun SplitBar(unfoldedMs: Long, foldedMs: Long, modifier: Modifier = Modifier) {
     }
 }
 
-/** Circular progress with a violet-to-cyan sweep. */
+/** Circular progress with a sweep from the fold colour to the unfold colour. */
 @Composable
 fun ProgressRing(progress: Float, modifier: Modifier = Modifier) {
     val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900), label = "ring")
+    val foldColor = FoldColors.Fold
+    val unfoldColor = FoldColors.Unfold
     Canvas(modifier) {
         val stroke = size.minDimension * 0.10f
         val inset = stroke / 2f
@@ -217,7 +223,7 @@ fun ProgressRing(progress: Float, modifier: Modifier = Modifier) {
             style = Stroke(stroke),
         )
         drawArc(
-            brush = Brush.sweepGradient(listOf(FoldColors.Fold, FoldColors.Unfold, FoldColors.Fold)),
+            brush = Brush.sweepGradient(listOf(foldColor, unfoldColor, foldColor)),
             startAngle = -90f,
             sweepAngle = 360f * animated.coerceAtLeast(0.005f),
             useCenter = false,

@@ -1,14 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fold_accent">#FFB69CFF</color>
-    <color name="unfold_accent">#FF6FE3F5</color>
+    <!--
+        Colour themes (appearance/ColorTheme.kt). Each has a fold accent, an unfold accent, a glass tint for
+        panels and a deep shade for the backdrop. The widget hands these to the launcher by resource id.
+    -->
+    <color name="aurora_fold">#FFB69CFF</color>
+    <color name="aurora_unfold">#FF6FE3F5</color>
+    <color name="aurora_glass">#FF1B1F38</color>
+    <color name="aurora_deep">#FF070A16</color>
+
+    <color name="ocean_fold">#FF79A8FF</color>
+    <color name="ocean_unfold">#FF4FF0D2</color>
+    <color name="ocean_glass">#FF0B2433</color>
+    <color name="ocean_deep">#FF020E17</color>
+
+    <color name="sunset_fold">#FFFF8FA6</color>
+    <color name="sunset_unfold">#FFFFC46E</color>
+    <color name="sunset_glass">#FF2C1620</color>
+    <color name="sunset_deep">#FF120609</color>
+
+    <color name="forest_fold">#FFC2DE73</color>
+    <color name="forest_unfold">#FF5BDDB0</color>
+    <color name="forest_glass">#FF11261C</color>
+    <color name="forest_deep">#FF04110B</color>
+
+    <color name="blossom_fold">#FFFF8FCB</color>
+    <color name="blossom_unfold">#FF8FD0FF</color>
+    <color name="blossom_glass">#FF2A1530</color>
+    <color name="blossom_deep">#FF10060F</color>
+
+    <color name="graphite_fold">#FFB3BBCB</color>
+    <color name="graphite_unfold">#FFE6EAF0</color>
+    <color name="graphite_glass">#FF1D1F25</color>
+    <color name="graphite_deep">#FF08090C</color>
+
+    <!-- Material You: follows the wallpaper (One UI "Color palette"). -->
+    <color name="wallpaper_fold">@android:color/system_accent3_200</color>
+    <color name="wallpaper_unfold">@android:color/system_accent1_200</color>
+    <color name="wallpaper_glass">@android:color/system_accent1_900</color>
+    <color name="wallpaper_deep">@android:color/system_neutral2_900</color>
+
     <color name="text_primary">#FFFFFFFF</color>
     <color name="text_secondary">#B3FFFFFF</color>
     <color name="text_tertiary">#80FFFFFF</color>
-    <color name="glass_fill_top">#E6262B45</color>
-    <color name="glass_fill_bottom">#E60E1122</color>
-    <color name="glass_stroke">#40FFFFFF</color>
     <color name="text_shadow">#99000000</color>
+    <color name="idle">#FF8A8FA3</color>
     <color name="launcher_bg_start">#FF2A1F5C</color>
     <color name="launcher_bg_end">#FF0C3B52</color>
 </resources>
