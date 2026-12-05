@@ -2,8 +2,9 @@
 # Creates the permanent release signing key for Fold Counter and stores it as the four GitHub Actions
 # secrets the release workflow needs. Run it once, from inside a clone of the repository.
 #
-#   scripts/setup-release-signing.sh              # create the key and upload the secrets (needs `gh auth login`)
-#   scripts/setup-release-signing.sh --no-upload  # only create the key; add the secrets by hand
+#   scripts/setup-release-signing.sh                 # create the key and upload the secrets (needs `gh auth login`)
+#   scripts/setup-release-signing.sh --no-upload     # only create the key; add the secrets by hand
+#   scripts/setup-release-signing.sh --repo you/fork # upload to another repository
 #
 # Needs: keytool (comes with any JDK or Android Studio), and for upload the GitHub CLI (`gh`).
 #
@@ -12,7 +13,15 @@
 set -euo pipefail
 
 upload=true
-if [ "${1:-}" = "--no-upload" ]; then upload=false; fi
+repo="codemew/FolderCounter"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-upload) upload=false ;;
+        --repo) repo="${2:?--repo needs OWNER/NAME}"; shift ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+    shift
+done
 
 keystore="foldcounter-release.jks"
 password_file="foldcounter-release-password.txt"
@@ -33,7 +42,7 @@ password=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 || true)
 
 keytool -genkeypair -noprompt \
     -keystore "$keystore" -storetype PKCS12 \
-    -alias "$alias" -keyalg RSA -keysize 4096 -validity 36500 \
+    -alias "$alias" -keyalg EC -groupname secp256r1 -validity 36500 \
     -dname "CN=Fold Counter" \
     -storepass "$password" -keypass "$password" > /dev/null
 
@@ -41,12 +50,17 @@ printf 'keystore: %s\nalias: %s\npassword: %s\n' "$keystore" "$alias" "$password
 keystore_b64=$(base64 < "$keystore" | tr -d '\n')
 
 if $upload; then
-    printf '%s' "$keystore_b64" | gh secret set RELEASE_KEYSTORE_BASE64
-    printf '%s' "$password" | gh secret set RELEASE_KEYSTORE_PASSWORD
-    printf '%s' "$alias" | gh secret set RELEASE_KEY_ALIAS
-    printf '%s' "$password" | gh secret set RELEASE_KEY_PASSWORD
-    echo "Uploaded the four RELEASE_* secrets to GitHub."
-    echo "Next: GitHub > Actions > Release > Run workflow (or push a new version to main)."
+    printf '%s' "$keystore_b64" | gh secret set RELEASE_KEYSTORE_BASE64 --repo "$repo"
+    printf '%s' "$password" | gh secret set RELEASE_KEYSTORE_PASSWORD --repo "$repo"
+    printf '%s' "$alias" | gh secret set RELEASE_KEY_ALIAS --repo "$repo"
+    printf '%s' "$password" | gh secret set RELEASE_KEY_PASSWORD --repo "$repo"
+    present=$(gh secret list --repo "$repo" | awk '{print $1}' | grep -c '^RELEASE_' || true)
+    if [ "$present" -lt 4 ]; then
+        echo "Only $present of the 4 RELEASE_* secrets are visible on $repo. Check Settings > Secrets and variables > Actions." >&2
+        exit 1
+    fi
+    echo "Uploaded the four RELEASE_* secrets to $repo."
+    echo "Next: GitHub > Actions > Build & Release > Run workflow (branch main)."
 else
     b64_file="foldcounter-release.jks.base64.txt"
     printf '%s' "$keystore_b64" > "$b64_file"
