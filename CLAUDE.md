@@ -20,7 +20,7 @@ Every time a new feature is added:
 2. Add a `## X.Y.Z` section to `CHANGELOG.md` saying what changed. It becomes the release notes.
 3. Run `./gradlew testDebugUnitTest lintDebug assembleRelease`. All three must pass.
 4. Commit on the working branch, then **merge into `main`** and push `main`.
-5. The **Release** workflow (`.github/workflows/release.yml`) then builds, signs and publishes release `vX.Y.Z`
+5. The **Build & Release** workflow (`.github/workflows/release.yml`) then builds, signs and publishes release `vX.Y.Z`
    on `main` with `FoldCounter-X.Y.Z.apk` attached. Check the run (`gh api repos/codemew/FolderCounter/actions/runs`)
    and report whether the release was published.
 

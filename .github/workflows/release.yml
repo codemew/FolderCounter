@@ -1,34 +1,35 @@
-# Publishes a GitHub release whenever main gets a versionName that hasn't been released yet.
+# Build & Release
 #
-# Release flow: bump versionCode/versionName in app/build.gradle.kts, add a "## X.Y.Z" section to
-# CHANGELOG.md, merge into main. This workflow then tests, builds and signs the APK and creates release vX.Y.Z.
-# Pushes to main that keep the same version change nothing.
+# Every push to any branch: run the unit tests and lint, and build the release APK (a build check).
+# Push to main with a versionName that has no release yet: also sign the APK with the permanent release key and
+# publish GitHub release vX.Y.Z, with the APK attached and the matching CHANGELOG.md section as notes.
+# "Run workflow" on main does the same; it's how to retry a release after fixing something.
 #
-# Needs four repository secrets (see README, "Release signing"):
+# Releasing needs four repository secrets (README, "Release signing"):
 #   RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
-name: Release
+name: Build & Release
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
-      - name: Read app version
-        id: version
+      - name: Plan
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -37,18 +38,23 @@ jobs:
             echo "::error::Could not read versionName from app/build.gradle.kts"
             exit 1
           fi
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "tag=v$name" >> "$GITHUB_OUTPUT"
-          if gh release view "v$name" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release v$name already exists. Bump versionName in app/build.gradle.kts to publish a new one."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "Will publish v$name"
+          release=false
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            if gh release view "v$name" >/dev/null 2>&1; then
+              echo "::notice::v$name is already released. Bump versionName in app/build.gradle.kts to publish a new release."
+            else
+              release=true
+            fi
           fi
+          {
+            echo "name=$name"
+            echo "tag=v$name"
+            echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $name on ${GITHUB_REF#refs/heads/}: release=$release"
 
       - name: Check signing secrets
-        if: steps.version.outputs.exists == 'false'
+        if: steps.plan.outputs.release == 'true'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -60,12 +66,22 @@ jobs:
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Release not published: missing repository secrets:$missing. See README, 'Release signing'."
+            cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## ⚠️ Release not published: the signing key isn't set up
+
+          These repository secrets are missing:**$missing**
+
+          1. Open **Settings → Secrets and variables → Actions** and use **New repository secret** (the *Secrets* tab,
+             not *Variables*, and not an environment) to add all four:
+             \`RELEASE_KEYSTORE_BASE64\`, \`RELEASE_KEYSTORE_PASSWORD\`, \`RELEASE_KEY_ALIAS\`, \`RELEASE_KEY_PASSWORD\`.
+             \`scripts/setup-release-signing.sh\` creates the key and the values for you.
+          2. Come back to **Actions → Build & Release → Run workflow** (branch \`main\`).
+          EOF
+            echo "::error::Release not published: missing repository secrets:$missing. Open this run's summary for the fix."
             exit 1
           fi
 
       - name: Set up JDK
-        if: steps.version.outputs.exists == 'false'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -73,22 +89,58 @@ jobs:
           cache: gradle
 
       - name: Install Android SDK packages
-        if: steps.version.outputs.exists == 'false'
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
 
       - name: Restore signing key
-        if: steps.version.outputs.exists == 'false'
+        if: steps.plan.outputs.release == 'true'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          keystore="$RUNNER_TEMP/release.jks"
+          # Tolerate line breaks or spaces picked up while pasting the secret.
+          if ! printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore" 2>/dev/null; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 is not valid base64. Paste the whole value again."
+            exit 1
+          fi
+          # Load the key the same way the APK signer will, so a wrong value fails here with a clear message.
+          cat > "$RUNNER_TEMP/CheckKey.java" <<'EOF'
+          import java.io.File;
+          import java.security.KeyStore;
+
+          public class CheckKey {
+              public static void main(String[] args) {
+                  KeyStore ks;
+                  try {
+                      ks = KeyStore.getInstance(new File(args[0]), System.getenv("RELEASE_KEYSTORE_PASSWORD").toCharArray());
+                  } catch (Exception e) {
+                      fail(3, "Can't open the keystore: RELEASE_KEYSTORE_PASSWORD doesn't match RELEASE_KEYSTORE_BASE64 (" + e.getMessage() + ").");
+                      return;
+                  }
+                  String alias = System.getenv("RELEASE_KEY_ALIAS");
+                  try {
+                      if (!ks.isKeyEntry(alias)) fail(4, "RELEASE_KEY_ALIAS '" + alias + "' isn't in the keystore.");
+                      ks.getKey(alias, System.getenv("RELEASE_KEY_PASSWORD").toCharArray());
+                  } catch (Exception e) {
+                      fail(5, "RELEASE_KEY_PASSWORD doesn't unlock the key (" + e.getMessage() + ").");
+                  }
+              }
+
+              static void fail(int code, String message) {
+                  System.out.println("::error::" + message);
+                  System.exit(code);
+              }
+          }
+          EOF
+          java "$RUNNER_TEMP/CheckKey.java" "$keystore"
+          echo "RELEASE_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
 
       - name: Test, lint and build
-        if: steps.version.outputs.exists == 'false'
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -96,7 +148,7 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
 
       - name: Verify the APK is signed with the release key
-        if: steps.version.outputs.exists == 'false'
+        if: steps.plan.outputs.release == 'true'
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
           certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
@@ -107,11 +159,11 @@ jobs:
           fi
 
       - name: Publish release
-        if: steps.version.outputs.exists == 'false'
+        if: steps.plan.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.name }}
-          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.name }}
+          TAG: ${{ steps.plan.outputs.tag }}
         run: |
           apk="FoldCounter-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
@@ -136,3 +188,8 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Fold Counter $VERSION" \
             --notes-file notes.md
+          echo "## ✅ Published [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        if: success() && steps.plan.outputs.release != 'true'
+        run: echo "## ✅ Build check passed (version ${{ steps.plan.outputs.name }}, no release from this run)" >> "$GITHUB_STEP_SUMMARY"

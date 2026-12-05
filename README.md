@@ -64,12 +64,12 @@ built and signed by GitHub Actions (see below).
 
 ## Releases
 
-Releases are automatic. `.github/workflows/release.yml` runs on every push to `main`. When `versionName` in
-`app/build.gradle.kts` has no release yet, the workflow:
+Releases are automatic. `.github/workflows/release.yml` ("Build & Release") runs the unit tests, lint and
+release build on every push to any branch. On `main`, when `versionName` in `app/build.gradle.kts` has no release
+yet, it also:
 
-1. runs the unit tests and lint, and builds the release APK
-2. signs the APK with the permanent release key, and refuses to publish anything signed with a debug key
-3. creates the release `vX.Y.Z` on `main` with `FoldCounter-X.Y.Z.apk` attached, using the matching `## X.Y.Z` section of
+1. signs the APK with the permanent release key, and refuses to publish anything signed with a debug key
+2. creates the release `vX.Y.Z` on `main` with `FoldCounter-X.Y.Z.apk` attached, using the matching `## X.Y.Z` section of
    [`CHANGELOG.md`](CHANGELOG.md) as the release notes
 
 To ship a new version, bump `versionCode` and `versionName`, add a changelog section, and merge into `main`.
@@ -87,11 +87,12 @@ The easiest way is to run this from a clone of the repo. It needs a JDK, plus th
 scripts/setup-release-signing.sh
 ```
 
-It creates `foldcounter-release.jks` with a random password and uploads the four secrets.
+It creates `foldcounter-release.jks` with a random password, uploads the four secrets and checks they arrived.
 Without the GitHub CLI, run `scripts/setup-release-signing.sh --no-upload` and paste the values it shows into
-*GitHub → Settings → Secrets and variables → Actions → New repository secret*.
+*GitHub → Settings → Secrets and variables → Actions → New repository secret*
+(the *Secrets* tab, not *Variables*). Spaces or line breaks picked up while pasting are ignored.
 
-Then start the first release from *Actions → Release → Run workflow*.
+Then start the first release from *Actions → Build & Release → Run workflow*.
 
 > **Back up the keystore and its password** (a password manager works well), then delete them from your disk.
 > If the key is lost, installed copies can't be updated: users would have to uninstall and lose their fold history.
