@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.codemew.foldercounter.R
+import com.codemew.foldercounter.data.Prefs
 import com.codemew.foldercounter.data.Totals
 import com.codemew.foldercounter.ui.MainActivity
 
@@ -64,7 +65,12 @@ object TrackingNotification {
         )
     }
 
+    /**
+     * Updates the shown notification with today's counts. Does nothing while notifications are off in the
+     * app: the service then runs without one, and posting here would bring it back.
+     */
     fun notify(context: Context, notification: Notification) {
+        if (!Prefs(context).notificationsEnabled) return
         // Android 12 has no runtime notification permission; from Android 13 it must be granted.
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==

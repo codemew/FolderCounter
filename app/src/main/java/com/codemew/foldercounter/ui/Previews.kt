@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import com.codemew.foldercounter.appearance.ColorTheme
 import com.codemew.foldercounter.data.DashboardStats
 import com.codemew.foldercounter.data.DayCount
 import com.codemew.foldercounter.data.EventType
@@ -64,7 +65,7 @@ internal object PreviewData {
 
     val live = LiveFoldState(running = true, source = DetectionSource.HINGE_SENSOR, angle = 168f, folded = false)
 
-    val settings = SettingsState(trackingEnabled = true, widgetOpacity = 0.7f)
+    val settings = SettingsState()
 }
 
 /** Stands in for the blurred home screen that shows through the translucent window. */
@@ -82,13 +83,13 @@ internal fun PreviewWallpaper(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PreviewDashboard() {
-    FoldCounterTheme {
+private fun PreviewDashboard(settings: SettingsState = PreviewData.settings) {
+    FoldCounterTheme(theme = settings.appTheme, transparency = settings.appTransparency) {
         PreviewWallpaper {
             DashboardScreen(
                 stats = PreviewData.stats,
                 live = PreviewData.live,
-                settings = PreviewData.settings,
+                settings = settings,
                 device = DeviceStatus(batteryRestricted = true),
                 blurEnabled = true,
                 now = PreviewData.now,
@@ -99,10 +100,16 @@ private fun PreviewDashboard() {
     }
 }
 
-@Preview(name = "Cover screen", widthDp = 411, heightDp = 2300)
+@Preview(name = "Cover screen", widthDp = 411, heightDp = 3200)
 @Composable
 private fun CoverScreenPreview() = PreviewDashboard()
 
-@Preview(name = "Inner screen", widthDp = 840, heightDp = 1500)
+@Preview(name = "Inner screen", widthDp = 840, heightDp = 2000)
 @Composable
 private fun InnerScreenPreview() = PreviewDashboard()
+
+@Preview(name = "Sunset, clear glass", widthDp = 411, heightDp = 3200)
+@Composable
+private fun SunsetPreview() = PreviewDashboard(
+    PreviewData.settings.copy(appTheme = ColorTheme.SUNSET, appTransparency = 0.85f, widgetTheme = ColorTheme.OCEAN),
+)

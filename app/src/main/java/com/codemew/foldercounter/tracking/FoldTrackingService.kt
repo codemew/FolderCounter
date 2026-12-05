@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import com.codemew.foldercounter.data.EventType
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
@@ -43,7 +44,6 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
         repository = FoldRepository.get(this)
         prefs = Prefs(this)
         machine = FoldStateMachine(initialFolded = prefs.lastFolded)
-        goForeground(TrackingNotification.build(this, null))
 
         val detector = FoldDetector.create(this).also { detector = it }
         LiveState.update { LiveFoldState(running = true, source = detector.source, folded = machine.folded) }
@@ -52,8 +52,16 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Every startForegroundService() call must be answered with startForeground(), even when already running.
-        goForeground(TrackingNotification.build(this, today))
+        // Each start says how it was made (TrackingController.start), so a startForegroundService() call is always
+        // answered with startForeground(), even if the setting changed since. A restart by the system after the
+        // process was killed carries no intent and follows the setting.
+        val foreground = intent?.getBooleanExtra(EXTRA_FOREGROUND, true) ?: prefs.notificationsEnabled
+        if (foreground) {
+            goForeground(TrackingNotification.build(this, today), required = intent != null)
+        } else {
+            // Notifications are off: keep counting as a background service and take the notification away.
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
         return START_STICKY
     }
 
@@ -103,11 +111,26 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
         TrackingNotification.notify(this, TrackingNotification.build(this, counts))
     }
 
-    private fun goForeground(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(TrackingNotification.ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(TrackingNotification.ID, notification)
+    companion object {
+        /** Boolean: whether this start was made with startForegroundService(). */
+        const val EXTRA_FOREGROUND = "foreground"
+        private const val TAG = "FoldTracking"
+    }
+
+    /**
+     * [required]: the start came from startForegroundService(), which Android only allows when it may run in the
+     * foreground. A restart by the system may not be allowed to; it then keeps counting in the background.
+     */
+    private fun goForeground(notification: Notification, required: Boolean) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(TrackingNotification.ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(TrackingNotification.ID, notification)
+            }
+        } catch (e: IllegalStateException) {
+            if (required) throw e
+            Log.w(TAG, "Not allowed to return to the foreground; counting continues in the background", e)
         }
     }
 }

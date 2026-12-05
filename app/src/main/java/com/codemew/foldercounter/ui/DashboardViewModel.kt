@@ -3,6 +3,8 @@ package com.codemew.foldercounter.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.codemew.foldercounter.appearance.ColorTheme
+import com.codemew.foldercounter.appearance.GlassLevels
 import com.codemew.foldercounter.data.DashboardStats
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
@@ -26,7 +28,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
-data class SettingsState(val trackingEnabled: Boolean, val widgetOpacity: Float)
+data class SettingsState(
+    val trackingEnabled: Boolean = true,
+    val notificationsEnabled: Boolean = true,
+    val appTheme: ColorTheme = ColorTheme.Default,
+    /** 0 (frosted) to 1 (clear glass). */
+    val appTransparency: Float = GlassLevels.DEFAULT_TRANSPARENCY,
+    /** Blur strength behind the window, 0 to 1. */
+    val frost: Float = GlassLevels.DEFAULT_FROST,
+    /** null: same as the app. */
+    val widgetTheme: ColorTheme? = null,
+    /** 0 (solid) to 1 (clear). Stored as the widget's opacity, 1 - this. */
+    val widgetTransparency: Float = 1f - GlassLevels.DEFAULT_WIDGET_OPACITY,
+) {
+    val effectiveWidgetTheme: ColorTheme get() = widgetTheme ?: appTheme
+
+    companion object {
+        fun load(prefs: Prefs) = SettingsState(
+            trackingEnabled = prefs.trackingEnabled,
+            notificationsEnabled = prefs.notificationsEnabled,
+            appTheme = prefs.appTheme,
+            appTransparency = prefs.appTransparency,
+            frost = prefs.frost,
+            widgetTheme = prefs.widgetTheme,
+            widgetTransparency = 1f - prefs.widgetOpacity,
+        )
+    }
+}
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -52,7 +80,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _settings = MutableStateFlow(SettingsState(prefs.trackingEnabled, prefs.widgetOpacity))
+    private val _settings = MutableStateFlow(SettingsState.load(prefs))
     val settings: StateFlow<SettingsState> = _settings.asStateFlow()
 
     fun setTracking(enabled: Boolean) {
@@ -63,15 +91,41 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         refreshWidgets()
     }
 
-    /** Live slider movement: only updates the UI. */
-    fun previewWidgetOpacity(value: Float) {
-        _settings.update { it.copy(widgetOpacity = value) }
+    fun setNotifications(enabled: Boolean) {
+        prefs.notificationsEnabled = enabled
+        _settings.update { it.copy(notificationsEnabled = enabled) }
+        TrackingController.applyNotificationSetting(getApplication())
     }
 
-    /** Slider released: persist and push to widgets once. */
-    fun commitWidgetOpacity() {
-        prefs.widgetOpacity = _settings.value.widgetOpacity
+    fun setAppTheme(theme: ColorTheme) {
+        prefs.appTheme = theme
+        _settings.update { it.copy(appTheme = theme) }
+        if (_settings.value.widgetTheme == null) refreshWidgets()
+    }
+
+    fun setWidgetTheme(theme: ColorTheme?) {
+        prefs.widgetTheme = theme
+        _settings.update { it.copy(widgetTheme = theme) }
         refreshWidgets()
+    }
+
+    // Sliders update the UI on every movement and are saved once, when released.
+
+    fun previewAppTransparency(value: Float) = _settings.update { it.copy(appTransparency = value) }
+
+    fun previewFrost(value: Float) = _settings.update { it.copy(frost = value) }
+
+    fun previewWidgetTransparency(value: Float) = _settings.update { it.copy(widgetTransparency = value) }
+
+    fun commitSliders() {
+        val s = _settings.value
+        prefs.appTransparency = s.appTransparency
+        prefs.frost = s.frost
+        val opacity = 1f - s.widgetTransparency
+        if (opacity != prefs.widgetOpacity) {
+            prefs.widgetOpacity = opacity
+            refreshWidgets()
+        }
     }
 
     fun resetData() {

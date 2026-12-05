@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light falling on the top of the glass and fading out towards the bottom. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="@android:dimen/system_app_widget_background_radius" />
+    <gradient
+        android:angle="285"
+        android:centerColor="#0DFFFFFF"
+        android:endColor="#05FFFFFF"
+        android:startColor="#33FFFFFF"
+        android:type="linear" />
+</shape>

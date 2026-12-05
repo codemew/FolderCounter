@@ -29,6 +29,9 @@ fun HingeVisual(angle: Float, modifier: Modifier = Modifier) {
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "hinge",
     )
+    val foldColor = FoldColors.Fold
+    val unfoldColor = FoldColors.Unfold
+    val deep = FoldColors.Deep
 
     Canvas(modifier) {
         val stroke = size.minDimension * 0.055f
@@ -50,8 +53,8 @@ fun HingeVisual(angle: Float, modifier: Modifier = Modifier) {
         )
         drawArc(
             brush = Brush.sweepGradient(
-                0.5f to FoldColors.Fold,
-                1f to FoldColors.Unfold,
+                0.5f to foldColor,
+                1f to unfoldColor,
                 center = hinge,
             ),
             startAngle = 180f,
@@ -75,7 +78,7 @@ fun HingeVisual(angle: Float, modifier: Modifier = Modifier) {
         val direction = (180f - animated) * (PI / 180f).toFloat()
         val tip = Offset(hinge.x + panel * cos(direction), hinge.y - panel * sin(direction))
         drawLine(
-            color = FoldColors.Unfold.copy(alpha = 0.25f),
+            color = unfoldColor.copy(alpha = 0.25f),
             start = hinge,
             end = tip,
             strokeWidth = stroke * 2.6f,
@@ -90,6 +93,6 @@ fun HingeVisual(angle: Float, modifier: Modifier = Modifier) {
         )
 
         drawCircle(Color.White, radius = stroke * 0.9f, center = hinge)
-        drawCircle(FoldColors.Deep, radius = stroke * 0.4f, center = hinge)
+        drawCircle(deep, radius = stroke * 0.4f, center = hinge)
     }
 }

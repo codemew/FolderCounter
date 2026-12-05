@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Frosted-glass body. Its opacity is set at runtime from the app's "Widget background" slider. -->
+<!--
+    Glass body. White, so the theme's glass colour can be applied as a colour filter at runtime;
+    the gradient in alpha keeps a little depth. Its opacity comes from the app's widget transparency slider.
+-->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <corners android:radius="@android:dimen/system_app_widget_background_radius" />
     <gradient
         android:angle="300"
-        android:startColor="@color/glass_fill_top"
-        android:endColor="@color/glass_fill_bottom"
+        android:endColor="#D9FFFFFF"
+        android:startColor="#F2FFFFFF"
         android:type="linear" />
 </shape>
