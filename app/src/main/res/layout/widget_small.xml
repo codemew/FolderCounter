@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Compact widget (1x1 / 2x2): total folds with unfolds and today's count underneath. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToOutline="true"
+    tools:ignore="UseCompoundDrawables,NestedWeights">
+
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg" />
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_stroke" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_fold"
+                android:tint="@color/fold_accent" />
+
+            <TextView
+                style="@style/Widget.FoldCounter.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="@string/widget_folds" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/folds_value"
+            style="@style/Widget.FoldCounter.BigNumber"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="@string/preview_folds" />
+
+        <TextView
+            android:id="@+id/unfolds_small"
+            style="@style/Widget.FoldCounter.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/preview_unfolds_small"
+            android:textColor="@color/unfold_accent" />
+
+        <TextView
+            android:id="@+id/today_small"
+            style="@style/Widget.FoldCounter.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/preview_today_small"
+            android:textColor="@color/text_tertiary" />
+    </LinearLayout>
+</FrameLayout>
