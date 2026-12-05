@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Samsung-specific widget metadata: allows the widget on the Galaxy Z Flip cover screen (Flex Window). -->
+<samsung-appwidget-provider
+    display="sub_screen"
+    privacyWidget="false" />

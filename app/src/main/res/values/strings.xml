@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fold Counter</string>
+
+    <!-- Widget -->
+    <string name="widget_label">Fold Counter</string>
+    <string name="widget_description">Total folds and unfolds at a glance</string>
+    <string name="widget_folds">Folds</string>
+    <string name="widget_unfolds">Unfolds</string>
+    <string name="widget_title">FOLD COUNTER</string>
+    <string name="widget_today">Today %1$s · %2$s</string>
+    <string name="widget_today_small">%1$s today</string>
+
+    <!-- States -->
+    <string name="state_folded">Folded</string>
+    <string name="state_unfolded">Unfolded</string>
+    <string name="state_flex">Flex mode</string>
+    <string name="state_unknown">Waiting…</string>
+
+    <!-- Notification -->
+    <string name="channel_tracking">Fold tracking</string>
+    <string name="channel_tracking_desc">Keeps fold counting running in the background</string>
+    <string name="notif_title">Counting folds</string>
+    <string name="notif_text">Today: %1$s · %2$s</string>
+
+    <!-- Dashboard -->
+    <string name="live">Live</string>
+    <string name="paused">Paused</string>
+    <string name="total_folds">Total folds</string>
+    <string name="total_unfolds">Total unfolds</string>
+    <string name="today">Today</string>
+    <string name="folds">folds</string>
+    <string name="unfolds">unfolds</string>
+    <string name="vs_yesterday">%1$s vs yesterday</string>
+    <string name="time_unfolded">Unfolded</string>
+    <string name="time_folded">Folded</string>
+    <string name="for_duration">for %1$s</string>
+    <string name="hinge_angle">Hinge angle</string>
+    <string name="no_angle">Angle not reported</string>
+    <string name="unfolds_by_hour">Unfolds by hour · today</string>
+    <string name="last_7_days">Last 7 days</string>
+    <string name="insights">Insights</string>
+    <string name="avg_per_day">Avg unfolds / day</string>
+    <string name="peak_day">Busiest day</string>
+    <string name="longest_session">Longest unfolded</string>
+    <string name="avg_session">Avg unfolded session</string>
+    <string name="active_hour">Most active hour</string>
+    <string name="tracking_since">Tracking since</string>
+    <string name="all_time_unfolded">All-time unfolded</string>
+    <string name="all_time_folded">All-time folded</string>
+    <string name="milestone">Next milestone</string>
+    <string name="milestone_progress">%1$s of %2$s folds</string>
+    <string name="recent_activity">Recent activity</string>
+    <string name="no_activity">Fold or unfold your phone to see activity here.</string>
+    <string name="event_folded">Folded</string>
+    <string name="event_unfolded">Unfolded</string>
+    <string name="settings">Tracking</string>
+    <string name="background_counting">Count in background</string>
+    <string name="background_counting_desc">Keeps a tiny service running so every fold is counted.</string>
+    <string name="source_hinge">Hinge angle sensor</string>
+    <string name="source_display">Screen detection (no hinge sensor)</string>
+    <string name="battery_title">Battery: set to Unrestricted</string>
+    <string name="battery_desc">Stops One UI from putting the counter to sleep.</string>
+    <string name="notif_perm_title">Allow notification</string>
+    <string name="notif_perm_desc">Shows today\'s count in the tracking notification.</string>
+    <string name="widget_opacity">Widget background</string>
+    <string name="reset_data">Reset all data</string>
+    <string name="reset_title">Reset all data?</string>
+    <string name="reset_message">This permanently deletes every recorded fold and unfold.</string>
+    <string name="reset_confirm">Reset</string>
+    <string name="cancel">Cancel</string>
+    <string name="not_foldable">No hinge sensor found. Counting relies on screen changes, which works on Fold-style devices only.</string>
+    <string name="dash">—</string>
+    <string name="just_now">just now</string>
+    <string name="after_unfolded">after %1$s unfolded</string>
+    <string name="after_folded">after %1$s folded</string>
+    <string name="plus_today">+%1$s today</string>
+    <string name="eta_days">≈ %1$s days at your pace</string>
+    <string name="tracking_paused">Tracking is paused</string>
+    <string name="resume">Resume</string>
+    <string name="percent">%1$d%%</string>
+
+    <plurals name="count_folds">
+        <item quantity="one">%1$s fold</item>
+        <item quantity="other">%1$s folds</item>
+    </plurals>
+    <plurals name="count_unfolds">
+        <item quantity="one">%1$s unfold</item>
+        <item quantity="other">%1$s unfolds</item>
+    </plurals>
+
+    <!-- Placeholder numbers for the widget picker preview. -->
+    <string name="preview_folds" translatable="false">1,284</string>
+    <string name="preview_unfolds" translatable="false">1,285</string>
+    <string name="preview_unfolds_small" translatable="false">1,285 unfolds</string>
+    <string name="preview_today_small" translatable="false">12 today</string>
+    <string name="preview_today" translatable="false">Today 12 folds · 12 unfolds</string>
+</resources>

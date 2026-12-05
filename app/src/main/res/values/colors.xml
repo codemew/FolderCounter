@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fold_accent">#FFB69CFF</color>
+    <color name="unfold_accent">#FF6FE3F5</color>
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#B3FFFFFF</color>
+    <color name="text_tertiary">#80FFFFFF</color>
+    <color name="glass_fill_top">#E6262B45</color>
+    <color name="glass_fill_bottom">#E60E1122</color>
+    <color name="glass_stroke">#40FFFFFF</color>
+    <color name="text_shadow">#99000000</color>
+    <color name="launcher_bg_start">#FF2A1F5C</color>
+    <color name="launcher_bg_end">#FF0C3B52</color>
+</resources>
