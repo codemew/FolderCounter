@@ -17,15 +17,17 @@ The SDK path goes in `local.properties` (`sdk.dir=...`). That file is gitignored
 Every time a new feature is added:
 
 1. Bump `versionCode` (+1) and `versionName` (semver) in `app/build.gradle.kts`.
-2. Run `./gradlew testDebugUnitTest lintDebug assembleRelease`. All three must pass.
-3. Commit on the working branch, then **merge into `main`** and push `main`.
-4. **Create a GitHub release on `main`**:
-   - tag `vX.Y.Z` (matching `versionName`), target `main`
-   - release notes listing what changed
-   - the release APK attached as `FoldCounter-X.Y.Z.apk`
+2. Add a `## X.Y.Z` section to `CHANGELOG.md` saying what changed. It becomes the release notes.
+3. Run `./gradlew testDebugUnitTest lintDebug assembleRelease`. All three must pass.
+4. Commit on the working branch, then **merge into `main`** and push `main`.
+5. The **Release** workflow (`.github/workflows/release.yml`) then builds, signs and publishes release `vX.Y.Z`
+   on `main` with `FoldCounter-X.Y.Z.apk` attached. Check the run (`gh api repos/codemew/FolderCounter/actions/runs`)
+   and report whether the release was published.
+
+Claude cloud sessions can't create releases or push tags directly (the API returns 403), so always
+release through the workflow.
 
 ## Signing
 
-Release builds are currently signed with the build machine's debug key. Each cloud session has a different
-debug key, so an APK from a later session won't install as an update over an earlier one until a stable
-release keystore is configured.
+Releases are signed in CI with the permanent key from the `RELEASE_*` repository secrets. The workflow refuses
+debug-signed APKs. Local builds without those variables use the debug key. Never commit keystores or passwords.
