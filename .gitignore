@@ -11,3 +11,9 @@
 .cxx/
 *.apk
 *.aab
+
+# Release signing material: never commit
+*.jks
+*.keystore
+foldcounter-release-password.txt
+foldcounter-release.jks.base64.txt

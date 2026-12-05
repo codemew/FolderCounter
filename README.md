@@ -56,11 +56,45 @@ adb install app/build/outputs/apk/release/app-release.apk
 ./gradlew testDebugUnitTest        # unit tests for counting and statistics
 ```
 
-The release build is signed with the debug key so it installs straight away. Set up your own signing config
-in `app/build.gradle.kts` before publishing.
+Local builds are signed with your machine's debug key, which is fine for testing. Official releases are
+built and signed by GitHub Actions (see below).
 
 - Min SDK 31 (Android 12, the newest version every Samsung foldable received). Target SDK 36.
 - Kotlin, Jetpack Compose with Material 3, and plain SQLite. No Room, Glance or WindowManager, to keep the app small.
+
+## Releases
+
+Releases are automatic. `.github/workflows/release.yml` runs on every push to `main`. When `versionName` in
+`app/build.gradle.kts` has no release yet, the workflow:
+
+1. runs the unit tests and lint, and builds the release APK
+2. signs the APK with the permanent release key, and refuses to publish anything signed with a debug key
+3. creates the release `vX.Y.Z` on `main` with `FoldCounter-X.Y.Z.apk` attached, using the matching `## X.Y.Z` section of
+   [`CHANGELOG.md`](CHANGELOG.md) as the release notes
+
+To ship a new version, bump `versionCode` and `versionName`, add a changelog section, and merge into `main`.
+Pushes that keep the same version publish nothing.
+
+### Release signing (one-time setup)
+
+Every release has to be signed with the **same** key, or Android refuses to install it as an update.
+The key is stored as four repository secrets: `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`,
+`RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`.
+
+The easiest way is to run this from a clone of the repo. It needs a JDK, plus the [GitHub CLI](https://cli.github.com) logged in with `gh auth login`:
+
+```bash
+scripts/setup-release-signing.sh
+```
+
+It creates `foldcounter-release.jks` with a random password and uploads the four secrets.
+Without the GitHub CLI, run `scripts/setup-release-signing.sh --no-upload` and paste the values it shows into
+*GitHub → Settings → Secrets and variables → Actions → New repository secret*.
+
+Then start the first release from *Actions → Release → Run workflow*.
+
+> **Back up the keystore and its password** (a password manager works well), then delete them from your disk.
+> If the key is lost, installed copies can't be updated: users would have to uninstall and lose their fold history.
 
 ## Project layout
 
@@ -71,6 +105,8 @@ app/src/main/java/com/codemew/foldercounter/
 │                LiveState (live feed to the UI), BootReceiver, TrackingNotification
 ├── widget/      FoldWidgetProvider, WidgetUpdater (responsive RemoteViews)
 └── ui/          MainActivity, DashboardScreen, DashboardViewModel, components/ (glass cards, charts, hinge visual)
+.github/workflows/release.yml   automatic signed releases from main
+scripts/setup-release-signing.sh   one-time creation of the release key and its GitHub secrets
 ```
 
 Compose previews for the cover screen and the inner screen are in `ui/Previews.kt`.
