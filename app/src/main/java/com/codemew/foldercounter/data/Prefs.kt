@@ -14,8 +14,8 @@ class Prefs(context: Context) {
         set(value) = sp.edit { putBoolean(KEY_TRACKING, value) }
 
     /**
-     * Whether the tracking notification is shown. When off, the service's notification goes to a channel
-     * that is blocked from the start, so nothing appears in the shade.
+     * Whether the tracking notification is shown. When off, counting runs as a plain background service,
+     * which doesn't need one.
      */
     var notificationsEnabled: Boolean
         get() = sp.getBoolean(KEY_NOTIFICATIONS, true)

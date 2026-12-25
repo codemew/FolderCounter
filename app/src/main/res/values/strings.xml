@@ -90,6 +90,15 @@
     <string name="theme_graphite">Graphite</string>
     <string name="theme_wallpaper">Wallpaper</string>
 
+    <string name="delete_day">Delete a day</string>
+    <string name="delete_day_desc">Remove one day\'s folds and unfolds.</string>
+    <string name="delete_day_pick">Delete which day?</string>
+    <string name="delete_day_title">Delete %1$s?</string>
+    <string name="delete_day_message">This permanently deletes the %1$s and %2$s recorded that day.</string>
+    <string name="delete_day_brief">%1$s of these changes were undone within a second. That points to false hinge readings, not real folds.</string>
+    <string name="delete_day_today">Counting continues from now.</string>
+    <string name="delete_day_confirm">Delete</string>
+
     <string name="reset_data">Reset all data</string>
     <string name="reset_title">Reset all data?</string>
     <string name="reset_message">This permanently deletes every recorded fold and unfold.</string>

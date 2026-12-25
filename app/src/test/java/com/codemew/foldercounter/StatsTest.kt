@@ -1,9 +1,13 @@
 package com.codemew.foldercounter
 
+import com.codemew.foldercounter.data.DayAccumulator
 import com.codemew.foldercounter.data.DayCount
+import com.codemew.foldercounter.data.DayRecord
 import com.codemew.foldercounter.data.EventType.FOLD
 import com.codemew.foldercounter.data.EventType.UNFOLD
 import com.codemew.foldercounter.data.FoldEvent
+import com.codemew.foldercounter.data.GapEnd
+import com.codemew.foldercounter.data.GapStart
 import com.codemew.foldercounter.data.SessionAccumulator
 import com.codemew.foldercounter.data.StateDurations
 import com.codemew.foldercounter.data.dailyCounts
@@ -81,11 +85,11 @@ class StatsTest {
     @Test
     fun sessionAccumulatorTracksSessionsAndOngoingState() {
         val acc = SessionAccumulator()
-        acc.add(at(8), UNFOLD)
-        acc.add(at(8, 10), FOLD) // 10 min session
-        acc.add(at(9), UNFOLD)
-        acc.add(at(9, 30), FOLD) // 30 min session
-        acc.add(at(10), UNFOLD) // ongoing
+        acc.add(FoldEvent(at(8), UNFOLD))
+        acc.add(FoldEvent(at(8, 10), FOLD)) // 10 min session
+        acc.add(FoldEvent(at(9), UNFOLD))
+        acc.add(FoldEvent(at(9, 30), FOLD)) // 30 min session
+        acc.add(FoldEvent(at(10), UNFOLD)) // ongoing
         val result = acc.finish(now = at(10, 45)) // ongoing 45 min becomes the longest
 
         assertEquals(at(8), result.firstTimestamp)
@@ -100,6 +104,75 @@ class StatsTest {
         assertNull(result.firstTimestamp)
         assertEquals(StateDurations(), result.durations)
         assertEquals(0, result.avgUnfoldedSessionMs)
+    }
+
+    @Test
+    fun deletedDayCountsAsNoTimeInEitherState() {
+        // Opened two days ago at 20:00. Yesterday was deleted; the phone was closed when it ended.
+        val yesterday = midnight - DAY
+        val history = listOf(
+            FoldEvent(yesterday - 4 * HOUR, UNFOLD),
+            GapStart(yesterday),
+            GapEnd(midnight - 1, FOLD),
+            FoldEvent(at(8), UNFOLD),
+            FoldEvent(at(8, 20), FOLD),
+        )
+        val acc = SessionAccumulator().apply { history.forEach(::add) }
+        val result = acc.finish(now = at(9))
+        assertEquals(
+            StateDurations(foldedMs = 8 * HOUR + 40 * MINUTE + 1, unfoldedMs = 4 * HOUR + 20 * MINUTE),
+            result.durations,
+        )
+        assertEquals(4 * HOUR, result.longestUnfoldedMs)
+        // The session cut off by the deleted day has no known length, so only the 20 minutes count.
+        assertEquals(20 * MINUTE, result.avgUnfoldedSessionMs)
+
+        assertEquals(
+            StateDurations(foldedMs = 8 * HOUR + 40 * MINUTE, unfoldedMs = 20 * MINUTE),
+            timeInStates(null, history, from = midnight, to = at(9)),
+        )
+    }
+
+    @Test
+    fun deletedTodayCountsTimeFromTheDeletionOn() {
+        val history = listOf(FoldEvent(midnight - HOUR, FOLD), GapStart(midnight), GapEnd(at(10), UNFOLD))
+        assertEquals(StateDurations(unfoldedMs = 2 * HOUR), timeInStates(null, history, from = midnight, to = at(12)))
+    }
+
+    @Test
+    fun dayRecordsCountChangesAndSpotBriefOnes() {
+        val days = DayAccumulator(zone)
+        val yesterday = midnight - DAY
+        days.add(FoldEvent(yesterday + HOUR, UNFOLD))
+        repeat(750) { i ->
+            days.add(FoldEvent(yesterday + 2 * HOUR + i * 5_000, FOLD))
+            days.add(FoldEvent(yesterday + 2 * HOUR + i * 5_000 + 300, UNFOLD))
+        }
+        days.add(FoldEvent(at(9), FOLD))
+        assertEquals(
+            listOf(
+                DayRecord(day, folds = 1, unfolds = 0, brief = 0),
+                DayRecord(day.minusDays(1), folds = 750, unfolds = 751, brief = 750),
+            ),
+            days.newestFirst(),
+        )
+    }
+
+    @Test
+    fun deletedDaysDoNotLowerTheDailyAverage() {
+        val days = DayAccumulator(zone)
+        days.add(FoldEvent(midnight - 3 * DAY, UNFOLD))
+        days.add(GapStart(midnight - 2 * DAY))
+        days.add(GapEnd(midnight - DAY - 1, FOLD))
+        assertEquals(3, days.daysTracked(day))
+
+        // Today was deleted, then used again: it counts as a day once more.
+        days.add(GapStart(midnight))
+        days.add(GapEnd(at(10), FOLD))
+        assertEquals(2, days.daysTracked(day))
+        days.add(FoldEvent(at(11), UNFOLD))
+        assertEquals(3, days.daysTracked(day))
+        assertEquals(0, DayAccumulator(zone).daysTracked(day))
     }
 
     @Test

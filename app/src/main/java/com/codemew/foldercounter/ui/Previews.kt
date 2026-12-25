@@ -11,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.codemew.foldercounter.appearance.ColorTheme
 import com.codemew.foldercounter.data.DashboardStats
 import com.codemew.foldercounter.data.DayCount
+import com.codemew.foldercounter.data.DayRecord
 import com.codemew.foldercounter.data.EventType
 import com.codemew.foldercounter.data.FoldEvent
 import com.codemew.foldercounter.data.PeakDay
@@ -61,6 +62,9 @@ internal object PreviewData {
         mostActiveHour = 21,
         trackingSince = LocalDate.of(2026, 10, 4).atStartOfDay(zone).toInstant().toEpochMilli(),
         recent = recent,
+        days = listOf(38 to 0, 31 to 0, 752 to 741, 29 to 0, 51 to 1).mapIndexed { i, (unfolds, brief) ->
+            DayRecord(today.minusDays(i.toLong()), folds = unfolds - (i % 2), unfolds = unfolds, brief = brief)
+        },
     )
 
     val live = LiveFoldState(running = true, source = DetectionSource.HINGE_SENSOR, angle = 168f, folded = false)

@@ -17,6 +17,7 @@ It is built for the **Galaxy Z Fold 8** and works on other Samsung foldables (Ga
   - average unfolds per day, busiest day, longest and average unfolded session, most active hour
   - progress toward the next fold milestone, with an estimate of when you'll reach it
   - a recent-activity timeline ("Folded · after 18m unfolded")
+- **Delete a day**: remove one day's records, for example after false readings, without resetting everything.
 - **Foldable-aware layout**: one column on the cover screen, two columns on the inner screen.
   Folding and unfolding with the app open does not restart it.
 - **Small**: the release APK is about 2 MB. It has no internet permission, and all data stays on the device.
@@ -36,12 +37,23 @@ Counting uses two thresholds with a gap between them (hysteresis), so a hinge wo
 | ≥ 55° | **Unfolded** (an *unfold* is counted on entering this state) |
 | 55°–150° | Shown as *Flex mode* in the app (still counts as unfolded) |
 
+A change also has to **last one second** before it counts. Hinge sensors can briefly report a wrong position
+(magnets in cases, mounts or chargers are a likely cause), and each such blip would otherwise count as a fold plus an unfold.
+A counted change is saved with the time it began. Opening or closing the phone for less than a second isn't counted.
+
 Each transition saves one row in a local SQLite database and pushes the new numbers to the widget.
 The last known state is remembered. If the phone was folded before a reboot and is open afterwards,
 that unfold is still counted.
 
 If a device has no hinge sensor, the app falls back to watching the shape of the main display.
 Book-style foldables switch between a tall cover screen and a nearly square inner screen.
+
+### If a day shows far too many folds
+
+Open **Tracking → Delete a day** and tap the day. If many of its changes were undone within a second, the dialog says so:
+those were false readings, which versions before 1.2.0 counted. Delete the day to remove them.
+If it still happens on 1.2.0 or later, try without a magnetic case, mount or charger: a false reading that lasts
+longer than a second looks the same as a real fold to the app.
 
 ## Getting reliable counts on One UI
 
@@ -115,7 +127,7 @@ Then start the first release from *Actions → Build & Release → Run workflow*
 app/src/main/java/com/codemew/foldercounter/
 ├── appearance/  ColorTheme (theme colors as resources), GlassLevels (transparency and blur math)
 ├── data/        FoldRepository (SQLite), Stats (pure statistics functions), Prefs
-├── tracking/    FoldTrackingService, FoldStateMachine (hysteresis), FoldDetector (hinge sensor / display),
+├── tracking/    FoldTrackingService, FoldStateMachine (which changes count), FoldDetector (hinge sensor / display),
 │                LiveState (live feed to the UI), BootReceiver, TrackingNotification
 ├── widget/      FoldWidgetProvider, WidgetUpdater (responsive RemoteViews)
 └── ui/          MainActivity, DashboardScreen, AppearanceCard, DashboardViewModel,
