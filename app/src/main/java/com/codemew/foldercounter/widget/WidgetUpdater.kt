@@ -14,7 +14,6 @@ import com.codemew.foldercounter.appearance.GlassLevels
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
 import com.codemew.foldercounter.data.Totals
-import com.codemew.foldercounter.data.startMillis
 import com.codemew.foldercounter.ui.MainActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,7 +50,7 @@ object WidgetUpdater {
         val zone = ZoneId.systemDefault()
         return WidgetData(
             totals = repository.totals(),
-            today = repository.countsSince(LocalDate.now(zone).startMillis(zone)),
+            today = repository.countsOn(LocalDate.now(zone), zone),
             folded = prefs.lastFolded,
             tracking = prefs.trackingEnabled,
             opacity = prefs.widgetOpacity,

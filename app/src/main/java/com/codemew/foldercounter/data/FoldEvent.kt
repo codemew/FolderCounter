@@ -31,5 +31,8 @@ data class GapStart(override val timestamp: Long) : HistoryEntry {
     override val state: EventType? get() = null
 }
 
-/** End of a deleted day. It carries the state over to what follows, and counts as neither a fold nor an unfold. */
-data class GapEnd(override val timestamp: Long, override val state: EventType) : HistoryEntry
+/**
+ * The state is known from here on, but this counts as neither a fold nor an unfold. Used at the end of a deleted day,
+ * and in place of the events of a day whose numbers were set by hand.
+ */
+data class StateMark(override val timestamp: Long, override val state: EventType) : HistoryEntry

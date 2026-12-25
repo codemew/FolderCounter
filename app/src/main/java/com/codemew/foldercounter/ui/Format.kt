@@ -6,6 +6,7 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -49,6 +50,9 @@ internal object Format {
     /** With weekday and year, for days that can be long ago. */
     fun fullDate(date: LocalDate): String =
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "yMMMEd")).format(date)
+
+    fun month(month: YearMonth): String =
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "yMMMM")).format(month)
 
     fun relative(timestamp: Long, now: Long, justNow: String): String =
         if (now - timestamp < DateUtils.MINUTE_IN_MILLIS) {

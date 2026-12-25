@@ -13,7 +13,6 @@ import android.util.Log
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
 import com.codemew.foldercounter.data.Totals
-import com.codemew.foldercounter.data.startMillis
 import com.codemew.foldercounter.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -115,7 +114,7 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
 
     private fun refreshNotificationNow() {
         val zone = ZoneId.systemDefault()
-        val counts = repository.countsSince(LocalDate.now(zone).startMillis(zone))
+        val counts = repository.countsOn(LocalDate.now(zone), zone)
         today = counts
         TrackingNotification.notify(this, TrackingNotification.build(this, counts))
     }
