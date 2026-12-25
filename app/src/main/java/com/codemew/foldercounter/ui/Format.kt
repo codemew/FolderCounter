@@ -46,6 +46,10 @@ internal object Format {
     fun longDate(date: LocalDate): String =
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd")).format(date)
 
+    /** With weekday and year, for days that can be long ago. */
+    fun fullDate(date: LocalDate): String =
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "yMMMEd")).format(date)
+
     fun relative(timestamp: Long, now: Long, justNow: String): String =
         if (now - timestamp < DateUtils.MINUTE_IN_MILLIS) {
             justNow

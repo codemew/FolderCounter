@@ -74,6 +74,7 @@ import com.codemew.foldercounter.ui.components.glassChip
 import com.codemew.foldercounter.ui.theme.FoldColors
 import com.codemew.foldercounter.ui.theme.FoldType
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.ceil
 
@@ -97,6 +98,7 @@ class DashboardActions(
     val onSliderReleased: () -> Unit = {},
     val onFixBattery: () -> Unit = {},
     val onAllowNotifications: () -> Unit = {},
+    val onDeleteDay: (LocalDate) -> Unit = {},
     val onReset: () -> Unit = {},
 )
 
@@ -136,7 +138,7 @@ fun DashboardScreen(
                         TotalsRow(stats)
                         TodayCard(stats)
                         MilestoneCard(stats)
-                        TrackingCard(live, settings, device, actions)
+                        TrackingCard(live, stats, settings, device, now, zone, actions)
                         AppearanceCard(settings, stats, blurEnabled, actions)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -155,7 +157,7 @@ fun DashboardScreen(
                 InsightsCard(stats, zone)
                 MilestoneCard(stats)
                 RecentCard(stats, now, zone)
-                TrackingCard(live, settings, device, actions)
+                TrackingCard(live, stats, settings, device, now, zone, actions)
                 AppearanceCard(settings, stats, blurEnabled, actions)
             }
             Spacer(Modifier.height(8.dp))
@@ -406,16 +408,16 @@ private fun InsightsCard(stats: DashboardStats, zone: ZoneId) {
         stringResource(R.string.peak_day) to
             (stats.peakDay?.let { "${Format.shortDate(it.date)} · ${Format.count(it.unfolds)}" } ?: dash),
         stringResource(R.string.longest_session) to
-            (if (stats.longestUnfoldedMs > 0) Format.duration(stats.longestUnfoldedMs) else dash),
+            (if (stats.longestUnfoldedMs >= 1_000) Format.duration(stats.longestUnfoldedMs) else dash),
         stringResource(R.string.avg_session) to
-            (if (stats.avgUnfoldedSessionMs > 0) Format.duration(stats.avgUnfoldedSessionMs) else dash),
+            (if (stats.avgUnfoldedSessionMs >= 1_000) Format.duration(stats.avgUnfoldedSessionMs) else dash),
         stringResource(R.string.active_hour) to (stats.mostActiveHour?.let(Format::hour) ?: dash),
         stringResource(R.string.tracking_since) to
             (stats.trackingSince?.let { Format.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: dash),
         stringResource(R.string.all_time_unfolded) to
-            (if (stats.allTime.unfoldedMs > 0) Format.duration(stats.allTime.unfoldedMs) else dash),
+            (if (stats.allTime.unfoldedMs >= 1_000) Format.duration(stats.allTime.unfoldedMs) else dash),
         stringResource(R.string.all_time_folded) to
-            (if (stats.allTime.foldedMs > 0) Format.duration(stats.allTime.foldedMs) else dash),
+            (if (stats.allTime.foldedMs >= 1_000) Format.duration(stats.allTime.foldedMs) else dash),
     )
     GlassCard(Modifier.fillMaxWidth()) {
         SectionLabel(stringResource(R.string.insights))
@@ -494,7 +496,10 @@ private fun RecentCard(stats: DashboardStats, now: Long, zone: ZoneId) {
     GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) {
         SectionLabel(stringResource(R.string.recent_activity))
         Spacer(Modifier.height(6.dp))
-        val shown = stats.recent.take(RECENT_SHOWN)
+        // Each event with the entry before it. At the edge of a deleted day that isn't an event, and no span is shown.
+        val shown = stats.recent.mapIndexedNotNull { index, entry ->
+            (entry as? FoldEvent)?.let { it to stats.recent.getOrNull(index + 1) as? FoldEvent }
+        }.take(RECENT_SHOWN)
         if (shown.isEmpty()) {
             Text(
                 stringResource(R.string.no_activity),
@@ -503,7 +508,7 @@ private fun RecentCard(stats: DashboardStats, now: Long, zone: ZoneId) {
             )
         }
         val justNow = stringResource(R.string.just_now)
-        shown.forEachIndexed { index, event ->
+        shown.forEachIndexed { index, (event, previous) ->
             if (index > 0) {
                 Box(
                     Modifier
@@ -513,7 +518,7 @@ private fun RecentCard(stats: DashboardStats, now: Long, zone: ZoneId) {
                         .background(FoldColors.Hairline),
                 )
             }
-            RecentRow(event, previous = stats.recent.getOrNull(index + 1), now, zone, justNow)
+            RecentRow(event, previous, now, zone, justNow)
         }
     }
 }
@@ -557,10 +562,14 @@ private fun RecentRow(event: FoldEvent, previous: FoldEvent?, now: Long, zone: Z
 @Composable
 private fun TrackingCard(
     live: LiveFoldState,
+    stats: DashboardStats,
     settings: SettingsState,
     device: DeviceStatus,
+    now: Long,
+    zone: ZoneId,
     actions: DashboardActions,
 ) {
+    var choosingDay by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
 
     GlassCard(Modifier.fillMaxWidth()) {
@@ -605,9 +614,29 @@ private fun TrackingCard(
             ) { Chevron() }
         }
 
+        if (stats.days.isNotEmpty()) {
+            SettingRow(
+                title = stringResource(R.string.delete_day),
+                subtitle = stringResource(R.string.delete_day_desc),
+                onClick = { choosingDay = true },
+            ) { Chevron() }
+        }
+
         TextButton(onClick = { confirmReset = true }, contentPadding = PaddingValues(horizontal = 0.dp)) {
             Text(stringResource(R.string.reset_data), color = FoldColors.Danger, fontWeight = FontWeight.Medium)
         }
+    }
+
+    if (choosingDay) {
+        DeleteDayDialog(
+            days = stats.days,
+            today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate(),
+            onDelete = { date ->
+                choosingDay = false
+                actions.onDeleteDay(date)
+            },
+            onDismiss = { choosingDay = false },
+        )
     }
 
     if (confirmReset) {

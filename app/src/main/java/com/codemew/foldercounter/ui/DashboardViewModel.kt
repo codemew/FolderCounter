@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.ZoneId
 
 data class SettingsState(
@@ -131,6 +132,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun resetData() {
         viewModelScope.launch(Dispatchers.IO) {
             repository.reset()
+            WidgetUpdater.updateAll(getApplication())
+        }
+    }
+
+    fun deleteDay(date: LocalDate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteDay(date, ZoneId.systemDefault(), System.currentTimeMillis())
             WidgetUpdater.updateAll(getApplication())
         }
     }

@@ -3,6 +3,22 @@
 Each `## X.Y.Z` section becomes the notes of the matching GitHub release. The release workflow
 publishes a release whenever `versionName` in `app/build.gradle.kts` changes on `main`.
 
+## 1.2.0
+
+Fixes days with far too many folds, and lets you delete a single day.
+
+- **False folds are no longer counted**: one wrong reading from the hinge sensor, however short, used to count as a
+  fold plus an unfold, so a flickering sensor could add hundreds in a day. Now the phone has to stay folded or
+  unfolded for a full second to count. Opening or closing it for less than a second is no longer counted either.
+  Impossible angles are ignored, and a wrong first reading after a restart no longer adds a fold.
+- **Delete a day** (in the Tracking card): pick any day with records and delete just that day. Totals, averages,
+  charts, the widget and the notification update right away, and the deleted day doesn't lower your daily average or
+  count as time folded or unfolded. Before deleting, the app tells you if many of that day's changes were undone
+  within a second, which points to false readings.
+- Resetting all data now updates the notification immediately.
+
+Counts saved by earlier versions are not changed. To remove a day that is far too high, use Delete a day.
+
 ## 1.1.0
 
 Color themes, adjustable glass and an option to turn off the notification.

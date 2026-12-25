@@ -5,9 +5,11 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
-import com.codemew.foldercounter.data.EventType
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
 import com.codemew.foldercounter.data.Totals
@@ -39,6 +41,9 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
     private var detector: FoldDetector? = null
     @Volatile private var today: Totals? = null
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val settle = Runnable { afterReading(machine.settle(SystemClock.elapsedRealtime())) }
+
     override fun onCreate() {
         super.onCreate()
         repository = FoldRepository.get(this)
@@ -48,7 +53,8 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
         val detector = FoldDetector.create(this).also { detector = it }
         LiveState.update { LiveFoldState(running = true, source = detector.source, folded = machine.folded) }
         detector.start(this)
-        refreshNotification()
+        // Every write, including deletions made in the app, changes today's counts in the notification.
+        scope.launch(writer) { repository.changes.collect { refreshNotificationNow() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -68,6 +74,7 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        handler.removeCallbacks(settle)
         detector?.stop()
         detector = null
         scope.cancel()
@@ -75,33 +82,35 @@ class FoldTrackingService : Service(), FoldDetector.Listener {
         super.onDestroy()
     }
 
-    override fun onHingeAngle(degrees: Float) {
-        val transition = machine.onAngle(degrees)
-        LiveState.update { it.copy(angle = degrees, folded = machine.folded) }
-        afterReading(transition, degrees)
+    override fun onHingeAngle(degrees: Float, at: Long) {
+        val transition = machine.onAngle(degrees, at)
+        LiveState.update {
+            it.copy(angle = if (FoldStateMachine.isValid(degrees)) degrees else it.angle, folded = machine.reading)
+        }
+        afterReading(transition)
     }
 
-    override fun onFoldedState(folded: Boolean) {
-        val transition = machine.onFolded(folded)
-        LiveState.update { it.copy(folded = machine.folded) }
-        afterReading(transition, null)
+    override fun onFoldedState(folded: Boolean, at: Long) {
+        val transition = machine.onFolded(folded, at)
+        LiveState.update { it.copy(folded = machine.reading) }
+        afterReading(transition)
     }
 
-    private fun afterReading(transition: EventType?, angle: Float?) {
+    private fun afterReading(transition: FoldStateMachine.Transition?) {
+        // The sensor goes quiet when the hinge stops, so a timer confirms the last change. If the phone falls
+        // asleep first, the timer (or the next reading) confirms it on waking, still with its original time.
+        handler.removeCallbacks(settle)
+        machine.settlesAt?.let { handler.postDelayed(settle, (it - SystemClock.elapsedRealtime()).coerceAtLeast(1)) }
+
         val folded = machine.folded
         if (folded != null && folded != prefs.lastFolded) prefs.lastFolded = folded
         if (transition == null) return
 
-        val timestamp = System.currentTimeMillis()
+        val timestamp = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - transition.at)
         scope.launch(writer) {
-            repository.record(transition, timestamp, angle)
+            repository.record(transition.type, timestamp, transition.angle)
             WidgetUpdater.updateAll(applicationContext)
-            refreshNotificationNow()
         }
-    }
-
-    private fun refreshNotification() {
-        scope.launch(writer) { refreshNotificationNow() }
     }
 
     private fun refreshNotificationNow() {

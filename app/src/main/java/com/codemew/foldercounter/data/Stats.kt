@@ -7,6 +7,15 @@ import java.time.temporal.ChronoUnit
 
 data class DayCount(val date: LocalDate, val folds: Int, val unfolds: Int)
 
+/** What was recorded on one day. Only days with at least one fold or unfold have a record. */
+data class DayRecord(
+    val date: LocalDate,
+    val folds: Int,
+    val unfolds: Int,
+    /** How many of these changes were undone in under [MIN_STATE_MS]: a sign of false hinge readings. */
+    val brief: Int,
+)
+
 data class StateDurations(val foldedMs: Long = 0, val unfoldedMs: Long = 0) {
     val totalMs: Long get() = foldedMs + unfoldedMs
 }
@@ -32,10 +41,13 @@ data class DashboardStats(
     val avgUnfoldedSessionMs: Long,
     val mostActiveHour: Int?,
     val trackingSince: Long?,
-    /** Newest first. */
-    val recent: List<FoldEvent>,
+    /** Newest first, including the markers around deleted days. */
+    val recent: List<HistoryEntry>,
+    /** Every day with records, newest first. */
+    val days: List<DayRecord> = emptyList(),
 ) {
-    val lastEvent: FoldEvent? get() = recent.firstOrNull()
+    /** The change that led to the current state, or null if its record was deleted. */
+    val lastEvent: FoldEvent? get() = recent.firstOrNull() as? FoldEvent
 
     companion object {
         fun empty(today: LocalDate): DashboardStats = DashboardStats(
@@ -62,10 +74,10 @@ data class DashboardStats(
 /**
  * Time spent folded and unfolded inside `[from, to)`.
  *
- * @param initial the state the device was in at [from] (the type of the last event before it), or null if unknown.
- * @param events chronologically sorted events; ones before [from] only update the starting state.
+ * @param initial the state the device was in at [from] (that of the last entry before it), or null if unknown.
+ * @param entries in chronological order; ones before [from] only update the starting state.
  */
-fun timeInStates(initial: EventType?, events: List<FoldEvent>, from: Long, to: Long): StateDurations {
+fun timeInStates(initial: EventType?, entries: List<HistoryEntry>, from: Long, to: Long): StateDurations {
     var folded = 0L
     var unfolded = 0L
     var state = initial
@@ -81,15 +93,15 @@ fun timeInStates(initial: EventType?, events: List<FoldEvent>, from: Long, to: L
         }
     }
 
-    for (event in events) {
-        if (event.timestamp < from) {
-            state = event.type
+    for (entry in entries) {
+        if (entry.timestamp < from) {
+            state = entry.state
             continue
         }
-        if (event.timestamp >= to) break
-        accrue(event.timestamp)
-        cursor = event.timestamp
-        state = event.type
+        if (entry.timestamp >= to) break
+        accrue(entry.timestamp)
+        cursor = entry.timestamp
+        state = entry.state
     }
     accrue(to)
     return StateDurations(folded, unfolded)
@@ -123,39 +135,44 @@ fun hourlyCounts(events: List<FoldEvent>, type: EventType, zone: ZoneId): List<I
 }
 
 /**
- * Streams the whole event history once (without holding it in memory) to derive
- * all-time durations and unfolded-session statistics.
+ * Takes the whole history, oldest first, one entry at a time (so it never has to be in memory),
+ * and derives all-time durations and unfolded-session statistics.
  */
 class SessionAccumulator {
-    private var lastType: EventType? = null
+    private var state: EventType? = null
     private var lastTimestamp = 0L
+
+    /** Whether the current state began with a recorded event, rather than at the edge of a deleted day. */
+    private var startKnown = false
     private var foldedMs = 0L
     private var unfoldedMs = 0L
     private var longestUnfoldedMs = 0L
     private var completedSessions = 0
     private var completedSessionMs = 0L
+    private var firstTimestamp: Long? = null
 
-    var firstTimestamp: Long? = null
-        private set
-
-    fun add(timestamp: Long, type: EventType) {
-        if (firstTimestamp == null) firstTimestamp = timestamp
-        val previous = lastType
-        if (previous != null) {
-            val span = (timestamp - lastTimestamp).coerceAtLeast(0)
-            if (previous == EventType.UNFOLD) {
+    fun add(entry: HistoryEntry) {
+        val isEvent = entry is FoldEvent
+        if (isEvent && firstTimestamp == null) firstTimestamp = entry.timestamp
+        val span = (entry.timestamp - lastTimestamp).coerceAtLeast(0)
+        when (state) {
+            EventType.UNFOLD -> {
                 unfoldedMs += span
-                if (type == EventType.FOLD) {
-                    completedSessions++
-                    completedSessionMs += span
+                if (entry.state != EventType.UNFOLD) {
                     longestUnfoldedMs = maxOf(longestUnfoldedMs, span)
+                    // A session cut short by a deleted day has no known length, so it stays out of the average.
+                    if (isEvent && startKnown) {
+                        completedSessions++
+                        completedSessionMs += span
+                    }
                 }
-            } else {
-                foldedMs += span
             }
+            EventType.FOLD -> foldedMs += span
+            null -> Unit
         }
-        lastType = type
-        lastTimestamp = timestamp
+        state = entry.state
+        startKnown = isEvent
+        lastTimestamp = entry.timestamp
     }
 
     fun finish(now: Long): Result {
@@ -163,7 +180,7 @@ class SessionAccumulator {
         var unfolded = unfoldedMs
         var longest = longestUnfoldedMs
         val ongoing = (now - lastTimestamp).coerceAtLeast(0)
-        when (lastType) {
+        when (state) {
             EventType.UNFOLD -> {
                 unfolded += ongoing
                 longest = maxOf(longest, ongoing)
@@ -185,4 +202,58 @@ class SessionAccumulator {
         val avgUnfoldedSessionMs: Long,
         val firstTimestamp: Long?,
     )
+}
+
+/** Takes the whole history, oldest first, one entry at a time, and sums it up per local day. */
+class DayAccumulator(private val zone: ZoneId) {
+    private class Day(var folds: Int = 0, var unfolds: Int = 0, var brief: Int = 0)
+
+    private val days = LinkedHashMap<LocalDate, Day>()
+    private val deletedDates = HashSet<LocalDate>()
+    private var lastEvent: FoldEvent? = null
+    private var lastEventDay: Day? = null
+
+    // Entries come in order, so the date only has to be worked out when one falls outside the current day.
+    private var date: LocalDate = LocalDate.MIN
+    private var dayStart = 0L
+    private var dayEnd = 0L
+
+    fun add(entry: HistoryEntry) {
+        val date = dateOf(entry.timestamp)
+        if (entry !is FoldEvent) {
+            if (entry is GapStart) deletedDates += date
+            lastEvent = null
+            return
+        }
+        val previous = lastEvent
+        if (previous != null && previous.type != entry.type && entry.timestamp - previous.timestamp < MIN_STATE_MS) {
+            lastEventDay?.let { it.brief++ }
+        }
+        val day = days.getOrPut(date) { Day() }
+        when (entry.type) {
+            EventType.FOLD -> day.folds++
+            EventType.UNFOLD -> day.unfolds++
+        }
+        lastEvent = entry
+        lastEventDay = day
+    }
+
+    private fun dateOf(timestamp: Long): LocalDate {
+        if (timestamp !in dayStart until dayEnd) {
+            date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+            dayStart = date.startMillis(zone)
+            dayEnd = date.plusDays(1).startMillis(zone)
+        }
+        return date
+    }
+
+    fun newestFirst(): List<DayRecord> =
+        days.map { (date, day) -> DayRecord(date, day.folds, day.unfolds, day.brief) }.asReversed()
+
+    /** Days from the first record to [today], without those whose records were deleted. */
+    fun daysTracked(today: LocalDate): Long {
+        val first = days.keys.firstOrNull() ?: return 0
+        val deleted = deletedDates.count { it > first && it <= today && it !in days }
+        return ChronoUnit.DAYS.between(first, today) + 1 - deleted
+    }
 }

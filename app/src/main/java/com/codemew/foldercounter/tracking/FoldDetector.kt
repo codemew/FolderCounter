@@ -8,7 +8,9 @@ import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
+import java.util.concurrent.TimeUnit
 
 /** A source of fold signals. Implementations are event driven: nothing polls. */
 interface FoldDetector {
@@ -18,10 +20,11 @@ interface FoldDetector {
 
     fun stop()
 
+    /** `at` is when the reading was taken, in milliseconds on the [SystemClock.elapsedRealtime] clock. */
     interface Listener {
-        fun onHingeAngle(degrees: Float)
+        fun onHingeAngle(degrees: Float, at: Long)
 
-        fun onFoldedState(folded: Boolean)
+        fun onFoldedState(folded: Boolean, at: Long)
     }
 
     companion object {
@@ -46,9 +49,11 @@ class HingeAngleDetector private constructor(
 
     override val source = DetectionSource.HINGE_SENSOR
     private var listener: FoldDetector.Listener? = null
+    private var startedAt = 0L
 
     override fun start(listener: FoldDetector.Listener) {
         this.listener = listener
+        startedAt = SystemClock.elapsedRealtime()
         sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL, Handler(Looper.getMainLooper()))
     }
 
@@ -59,7 +64,11 @@ class HingeAngleDetector private constructor(
 
     override fun onSensorChanged(event: SensorEvent) {
         val angle = event.values.firstOrNull() ?: return
-        listener?.onHingeAngle(angle)
+        // Readings can arrive late and several at once after the phone slept, so use the time they were taken.
+        // The first one may be an old reading Android kept; it only starts to count from when listening began.
+        val taken = TimeUnit.NANOSECONDS.toMillis(event.timestamp)
+        val now = SystemClock.elapsedRealtime()
+        listener?.onHingeAngle(angle, if (taken > now) now else maxOf(taken, startedAt))
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -110,7 +119,7 @@ class DisplayShapeDetector(context: Context) : FoldDetector, DisplayManager.Disp
         val long = maxOf(mode.physicalWidth, mode.physicalHeight).toFloat()
         val short = minOf(mode.physicalWidth, mode.physicalHeight).toFloat()
         if (short <= 0f) return
-        listener?.onFoldedState(long / short > COVER_SCREEN_MIN_RATIO)
+        listener?.onFoldedState(long / short > COVER_SCREEN_MIN_RATIO, SystemClock.elapsedRealtime())
     }
 
     private companion object {
