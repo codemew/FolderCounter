@@ -90,14 +90,24 @@
     <string name="theme_graphite">Graphite</string>
     <string name="theme_wallpaper">Wallpaper</string>
 
-    <string name="delete_day">Delete a day</string>
-    <string name="delete_day_desc">Remove one day\'s folds and unfolds.</string>
-    <string name="delete_day_pick">Delete which day?</string>
+    <!-- Calendar -->
+    <string name="calendar">Calendar</string>
+    <string name="calendar_hint">Tap a day to change or delete its numbers.</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="busiest_in_month">Busiest: %1$s, with %2$s and %3$s</string>
+    <string name="day_no_records">Nothing recorded on this day.</string>
+    <string name="day_set_by_hand">You set these numbers.</string>
+    <string name="day_brief">%1$s of these changes were undone within a second. That points to false hinge readings, not real folds.</string>
+    <string name="day_edit_message">Your numbers replace what was recorded that day.</string>
+    <string name="day_edit_today">Your numbers replace what was recorded so far today. New folds are added to them.</string>
     <string name="delete_day_title">Delete %1$s?</string>
     <string name="delete_day_message">This permanently deletes the %1$s and %2$s recorded that day.</string>
-    <string name="delete_day_brief">%1$s of these changes were undone within a second. That points to false hinge readings, not real folds.</string>
     <string name="delete_day_today">Counting continues from now.</string>
-    <string name="delete_day_confirm">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="close">Close</string>
 
     <string name="reset_data">Reset all data</string>
     <string name="reset_title">Reset all data?</string>

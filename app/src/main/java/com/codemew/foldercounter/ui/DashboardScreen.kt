@@ -52,7 +52,8 @@ import com.codemew.foldercounter.R
 import com.codemew.foldercounter.appearance.ColorTheme
 import com.codemew.foldercounter.data.DashboardStats
 import com.codemew.foldercounter.data.EventType
-import com.codemew.foldercounter.data.FoldEvent
+import com.codemew.foldercounter.data.RecentEvent
+import com.codemew.foldercounter.data.Totals
 import com.codemew.foldercounter.tracking.DetectionSource
 import com.codemew.foldercounter.tracking.LiveFoldState
 import com.codemew.foldercounter.tracking.Posture
@@ -98,6 +99,7 @@ class DashboardActions(
     val onSliderReleased: () -> Unit = {},
     val onFixBattery: () -> Unit = {},
     val onAllowNotifications: () -> Unit = {},
+    val onSetDay: (LocalDate, Totals) -> Unit = { _, _ -> },
     val onDeleteDay: (LocalDate) -> Unit = {},
     val onReset: () -> Unit = {},
 )
@@ -115,6 +117,7 @@ fun DashboardScreen(
     actions: DashboardActions,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         GlassBackdrop(blurEnabled)
         // Inner screen of a Fold (~750–880dp wide) gets two columns; the cover screen gets one.
@@ -138,13 +141,14 @@ fun DashboardScreen(
                         TotalsRow(stats)
                         TodayCard(stats)
                         MilestoneCard(stats)
-                        TrackingCard(live, stats, settings, device, now, zone, actions)
+                        TrackingCard(live, settings, device, actions)
                         AppearanceCard(settings, stats, blurEnabled, actions)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
                         HourlyCard(stats, now, zone)
                         WeekCard(stats)
-                        InsightsCard(stats, zone)
+                        CalendarCard(stats, today, actions)
+                        InsightsCard(stats)
                         RecentCard(stats, now, zone)
                     }
                 }
@@ -154,10 +158,11 @@ fun DashboardScreen(
                 TodayCard(stats)
                 HourlyCard(stats, now, zone)
                 WeekCard(stats)
-                InsightsCard(stats, zone)
+                CalendarCard(stats, today, actions)
+                InsightsCard(stats)
                 MilestoneCard(stats)
                 RecentCard(stats, now, zone)
-                TrackingCard(live, stats, settings, device, now, zone, actions)
+                TrackingCard(live, settings, device, actions)
                 AppearanceCard(settings, stats, blurEnabled, actions)
             }
             Spacer(Modifier.height(8.dp))
@@ -400,7 +405,7 @@ private fun WeekCard(stats: DashboardStats) {
 }
 
 @Composable
-private fun InsightsCard(stats: DashboardStats, zone: ZoneId) {
+private fun InsightsCard(stats: DashboardStats) {
     val dash = stringResource(R.string.dash)
     val tiles = listOf(
         stringResource(R.string.avg_per_day) to
@@ -413,7 +418,7 @@ private fun InsightsCard(stats: DashboardStats, zone: ZoneId) {
             (if (stats.avgUnfoldedSessionMs >= 1_000) Format.duration(stats.avgUnfoldedSessionMs) else dash),
         stringResource(R.string.active_hour) to (stats.mostActiveHour?.let(Format::hour) ?: dash),
         stringResource(R.string.tracking_since) to
-            (stats.trackingSince?.let { Format.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: dash),
+            (stats.trackingSince?.let(Format::shortDate) ?: dash),
         stringResource(R.string.all_time_unfolded) to
             (if (stats.allTime.unfoldedMs >= 1_000) Format.duration(stats.allTime.unfoldedMs) else dash),
         stringResource(R.string.all_time_folded) to
@@ -496,11 +501,7 @@ private fun RecentCard(stats: DashboardStats, now: Long, zone: ZoneId) {
     GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) {
         SectionLabel(stringResource(R.string.recent_activity))
         Spacer(Modifier.height(6.dp))
-        // Each event with the entry before it. At the edge of a deleted day that isn't an event, and no span is shown.
-        val shown = stats.recent.mapIndexedNotNull { index, entry ->
-            (entry as? FoldEvent)?.let { it to stats.recent.getOrNull(index + 1) as? FoldEvent }
-        }.take(RECENT_SHOWN)
-        if (shown.isEmpty()) {
+        if (stats.recent.isEmpty()) {
             Text(
                 stringResource(R.string.no_activity),
                 modifier = Modifier.padding(vertical = 14.dp),
@@ -508,7 +509,7 @@ private fun RecentCard(stats: DashboardStats, now: Long, zone: ZoneId) {
             )
         }
         val justNow = stringResource(R.string.just_now)
-        shown.forEachIndexed { index, (event, previous) ->
+        stats.recent.forEachIndexed { index, item ->
             if (index > 0) {
                 Box(
                     Modifier
@@ -518,13 +519,14 @@ private fun RecentCard(stats: DashboardStats, now: Long, zone: ZoneId) {
                         .background(FoldColors.Hairline),
                 )
             }
-            RecentRow(event, previous, now, zone, justNow)
+            RecentRow(item, now, zone, justNow)
         }
     }
 }
 
 @Composable
-private fun RecentRow(event: FoldEvent, previous: FoldEvent?, now: Long, zone: ZoneId, justNow: String) {
+private fun RecentRow(item: RecentEvent, now: Long, zone: ZoneId, justNow: String) {
+    val event = item.event
     val folded = event.type == EventType.FOLD
     Row(
         Modifier
@@ -544,10 +546,12 @@ private fun RecentRow(event: FoldEvent, previous: FoldEvent?, now: Long, zone: Z
                 fontWeight = FontWeight.Medium,
                 color = FoldColors.TextPrimary,
             )
-            if (previous != null) {
-                val span = Format.duration(event.timestamp - previous.timestamp)
+            if (item.previousStateMs != null) {
                 Text(
-                    stringResource(if (folded) R.string.after_unfolded else R.string.after_folded, span),
+                    stringResource(
+                        if (folded) R.string.after_unfolded else R.string.after_folded,
+                        Format.duration(item.previousStateMs),
+                    ),
                     style = FoldType.Caption,
                 )
             }
@@ -562,14 +566,10 @@ private fun RecentRow(event: FoldEvent, previous: FoldEvent?, now: Long, zone: Z
 @Composable
 private fun TrackingCard(
     live: LiveFoldState,
-    stats: DashboardStats,
     settings: SettingsState,
     device: DeviceStatus,
-    now: Long,
-    zone: ZoneId,
     actions: DashboardActions,
 ) {
-    var choosingDay by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
 
     GlassCard(Modifier.fillMaxWidth()) {
@@ -614,29 +614,9 @@ private fun TrackingCard(
             ) { Chevron() }
         }
 
-        if (stats.days.isNotEmpty()) {
-            SettingRow(
-                title = stringResource(R.string.delete_day),
-                subtitle = stringResource(R.string.delete_day_desc),
-                onClick = { choosingDay = true },
-            ) { Chevron() }
-        }
-
         TextButton(onClick = { confirmReset = true }, contentPadding = PaddingValues(horizontal = 0.dp)) {
             Text(stringResource(R.string.reset_data), color = FoldColors.Danger, fontWeight = FontWeight.Medium)
         }
-    }
-
-    if (choosingDay) {
-        DeleteDayDialog(
-            days = stats.days,
-            today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate(),
-            onDelete = { date ->
-                choosingDay = false
-                actions.onDeleteDay(date)
-            },
-            onDismiss = { choosingDay = false },
-        )
     }
 
     if (confirmReset) {
@@ -657,5 +637,3 @@ private fun TrackingCard(
         )
     }
 }
-
-private const val RECENT_SHOWN = 15

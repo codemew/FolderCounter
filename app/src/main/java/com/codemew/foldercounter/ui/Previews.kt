@@ -10,12 +10,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import com.codemew.foldercounter.appearance.ColorTheme
 import com.codemew.foldercounter.data.DashboardStats
-import com.codemew.foldercounter.data.DayCount
 import com.codemew.foldercounter.data.DayRecord
 import com.codemew.foldercounter.data.EventType
 import com.codemew.foldercounter.data.FoldEvent
-import com.codemew.foldercounter.data.PeakDay
+import com.codemew.foldercounter.data.RecentEvent
 import com.codemew.foldercounter.data.StateDurations
+import com.codemew.foldercounter.data.lastDays
 import com.codemew.foldercounter.tracking.DetectionSource
 import com.codemew.foldercounter.tracking.LiveFoldState
 import com.codemew.foldercounter.ui.theme.FoldCounterTheme
@@ -31,15 +31,24 @@ internal object PreviewData {
 
     private const val MIN = 60_000L
 
-    private val recent: List<FoldEvent> = buildList {
+    private val recent: List<RecentEvent> = buildList {
         // Newest first, alternating, with believable gaps.
-        val gaps = listOf(4, 18, 2, 35, 6, 52, 1, 27, 9, 64, 3, 22, 7, 95, 5, 40)
+        val gaps = listOf(4, 18, 2, 35, 6, 52, 1, 27, 9, 64, 3, 22, 7, 95, 5)
         var t = now - 4 * MIN - 12_000
         var type = EventType.UNFOLD
         for (gap in gaps) {
-            add(FoldEvent(t, type))
+            add(RecentEvent(FoldEvent(t, type), previousStateMs = gap * MIN))
             type = if (type == EventType.UNFOLD) EventType.FOLD else EventType.UNFOLD
             t -= gap * MIN
+        }
+    }
+
+    /** Two months of ordinary days and one with false readings. */
+    private val days: List<DayRecord> = (0L..62L).map { back ->
+        val unfolds = if (back == 0L) 38 else 22 + (back * 37 % 31).toInt()
+        when (back) {
+            3L -> DayRecord(today.minusDays(back), folds = 752, unfolds = 751, brief = 741)
+            else -> DayRecord(today.minusDays(back), folds = unfolds - (back % 2).toInt(), unfolds = unfolds)
         }
     }
 
@@ -52,19 +61,14 @@ internal object PreviewData {
         today = StateDurations(foldedMs = 580 * MIN, unfoldedMs = 242 * MIN),
         allTime = StateDurations(foldedMs = 31L * 24 * 60 * MIN, unfoldedMs = 9L * 24 * 60 * MIN),
         hourlyUnfoldsToday = listOf(0, 0, 0, 0, 0, 0, 1, 4, 6, 3, 2, 3, 7, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        lastSevenDays = listOf(42, 35, 51, 29, 47, 31, 38).mapIndexed { i, u ->
-            DayCount(today.minusDays(6L - i), folds = u - (i % 2), unfolds = u)
-        },
+        lastSevenDays = lastDays(days, today, 7),
         avgUnfoldsPerDay = 41.5,
-        peakDay = PeakDay(LocalDate.of(2026, 11, 28), 72),
         longestUnfoldedMs = 161 * MIN,
         avgUnfoldedSessionMs = 6 * MIN,
         mostActiveHour = 21,
-        trackingSince = LocalDate.of(2026, 10, 4).atStartOfDay(zone).toInstant().toEpochMilli(),
         recent = recent,
-        days = listOf(38 to 0, 31 to 0, 752 to 741, 29 to 0, 51 to 1).mapIndexed { i, (unfolds, brief) ->
-            DayRecord(today.minusDays(i.toLong()), folds = unfolds - (i % 2), unfolds = unfolds, brief = brief)
-        },
+        lastEvent = recent.first().event,
+        days = days,
     )
 
     val live = LiveFoldState(running = true, source = DetectionSource.HINGE_SENSOR, angle = 168f, folded = false)

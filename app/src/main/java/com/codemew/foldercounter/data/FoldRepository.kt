@@ -6,9 +6,14 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.core.database.sqlite.transaction
 import com.codemew.foldercounter.data.FoldDatabase.Companion.COL_ANGLE
+import com.codemew.foldercounter.data.FoldDatabase.Companion.COL_DAY
+import com.codemew.foldercounter.data.FoldDatabase.Companion.COL_FOLDS
 import com.codemew.foldercounter.data.FoldDatabase.Companion.COL_TS
 import com.codemew.foldercounter.data.FoldDatabase.Companion.COL_TYPE
+import com.codemew.foldercounter.data.FoldDatabase.Companion.COL_UNFOLDS
+import com.codemew.foldercounter.data.FoldDatabase.Companion.DAY_TABLE
 import com.codemew.foldercounter.data.FoldDatabase.Companion.IS_EVENT
+import com.codemew.foldercounter.data.FoldDatabase.Companion.MARK_OFFSET
 import com.codemew.foldercounter.data.FoldDatabase.Companion.TABLE
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +23,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-data class Totals(val folds: Int, val unfolds: Int)
+data class Totals(val folds: Int, val unfolds: Int) {
+    operator fun plus(other: Totals) = Totals(folds + other.folds, unfolds + other.unfolds)
+}
 
 /**
  * Single source of truth for recorded fold events. All methods do disk I/O: call them off the main thread.
@@ -48,29 +55,58 @@ class FoldRepository private constructor(context: Context) {
         db.insert(TABLE, null, values)
     }
 
-    /** Deletes every fold and unfold recorded on [date]. For today, counting simply goes on from [now]. */
+    /** Deletes everything known about [date]. For today, counting simply goes on from [now]. */
     fun deleteDay(date: LocalDate, zone: ZoneId, now: Long) {
         val start = date.startMillis(zone)
         val end = date.plusDays(1).startMillis(zone)
         db.transaction {
             val stateAfter = stateBefore(end)
-            delete(TABLE, "$COL_TS >= ? AND $COL_TS < ?", arrayOf(start.toString(), end.toString()))
+            delete(TABLE, IN_RANGE, arrayOf(start.toString(), end.toString()))
+            delete(DAY_TABLE, "$COL_DAY = ?", arrayOf(date.toEpochDay().toString()))
             // Both markers lie inside the day, so neighbouring days can be deleted in any order.
             insertEntry(GapStart(start))
-            if (stateAfter != null) insertEntry(GapEnd(now.coerceIn(start, end - 1), stateAfter))
+            if (stateAfter != null) insertEntry(StateMark(now.coerceIn(start, end - 1), stateAfter))
+        }
+        _changes.update { it + 1 }
+    }
+
+    /**
+     * Replaces the counts of [date] with numbers set by hand. The recorded times stay, because they still tell how
+     * long the phone was folded and unfolded, but they no longer count. For today, later folds add to [counts].
+     */
+    fun setDay(date: LocalDate, zone: ZoneId, counts: Totals) {
+        val range = arrayOf(date.startMillis(zone).toString(), date.plusDays(1).startMillis(zone).toString())
+        val values = ContentValues(3).apply {
+            put(COL_DAY, date.toEpochDay())
+            put(COL_FOLDS, counts.folds)
+            put(COL_UNFOLDS, counts.unfolds)
+        }
+        db.transaction {
+            execSQL("UPDATE $TABLE SET $COL_TYPE = $COL_TYPE + $MARK_OFFSET WHERE $IN_RANGE AND $IS_EVENT", range)
+            insertWithOnConflict(DAY_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
         }
         _changes.update { it + 1 }
     }
 
     fun reset() {
-        db.delete(TABLE, null, null)
+        db.transaction {
+            delete(TABLE, null, null)
+            delete(DAY_TABLE, null, null)
+        }
         _changes.update { it + 1 }
     }
 
-    fun totals(): Totals {
+    fun totals(): Totals = countEvents("1", emptyArray()) + sumSetByHand("1", emptyArray())
+
+    fun countsOn(date: LocalDate, zone: ZoneId): Totals {
+        val range = arrayOf(date.startMillis(zone).toString(), date.plusDays(1).startMillis(zone).toString())
+        return countEvents(IN_RANGE, range) + sumSetByHand("$COL_DAY = ?", arrayOf(date.toEpochDay().toString()))
+    }
+
+    private fun countEvents(where: String, args: Array<String>): Totals {
         var folds = 0
         var unfolds = 0
-        db.rawQuery("SELECT $COL_TYPE, COUNT(*) FROM $TABLE WHERE $IS_EVENT GROUP BY $COL_TYPE", null).use { c ->
+        db.rawQuery("SELECT $COL_TYPE, COUNT(*) FROM $TABLE WHERE $where AND $IS_EVENT GROUP BY $COL_TYPE", args).use { c ->
             while (c.moveToNext()) {
                 when (EventType.fromCode(c.getInt(0))) {
                     EventType.FOLD -> folds = c.getInt(1)
@@ -81,63 +117,53 @@ class FoldRepository private constructor(context: Context) {
         return Totals(folds, unfolds)
     }
 
-    fun countsSince(since: Long): Totals {
-        var folds = 0
-        var unfolds = 0
-        db.rawQuery(
-            "SELECT $COL_TYPE, COUNT(*) FROM $TABLE WHERE $COL_TS >= ? AND $IS_EVENT GROUP BY $COL_TYPE",
-            arrayOf(since.toString()),
-        ).use { c ->
-            while (c.moveToNext()) {
-                when (EventType.fromCode(c.getInt(0))) {
-                    EventType.FOLD -> folds = c.getInt(1)
-                    EventType.UNFOLD -> unfolds = c.getInt(1)
-                }
-            }
+    private fun sumSetByHand(where: String, args: Array<String>): Totals =
+        db.rawQuery("SELECT TOTAL($COL_FOLDS), TOTAL($COL_UNFOLDS) FROM $DAY_TABLE WHERE $where", args).use { c ->
+            c.moveToFirst()
+            Totals(c.getInt(0), c.getInt(1))
         }
-        return Totals(folds, unfolds)
-    }
+
+    private fun daysSetByHand(): Map<LocalDate, Totals> =
+        db.rawQuery("SELECT $COL_DAY, $COL_FOLDS, $COL_UNFOLDS FROM $DAY_TABLE", null).use { c ->
+            buildMap { while (c.moveToNext()) put(LocalDate.ofEpochDay(c.getLong(0)), Totals(c.getInt(1), c.getInt(2))) }
+        }
 
     fun loadDashboard(now: Long, zone: ZoneId): DashboardStats {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val startOfToday = today.startMillis(zone)
-        val startOfYesterday = today.minusDays(1).startMillis(zone)
-        val windowStart = today.minusDays(6).startMillis(zone)
 
-        val entries = entriesSince(windowStart)
-        val window = entries.filterIsInstance<FoldEvent>()
-        val todayEvents = window.filter { it.timestamp >= startOfToday }
-
-        val totals = totals()
         val sessions = SessionAccumulator()
-        val days = DayAccumulator(zone)
+        val dayAccumulator = DayAccumulator(zone, daysSetByHand())
+        val recent = RecentAccumulator(RECENT_LIMIT)
         forEachEntry {
             sessions.add(it)
-            days.add(it)
+            dayAccumulator.add(it)
+            recent.add(it)
         }
         val history = sessions.finish(now)
-        val daysTracked = days.daysTracked(today)
+        val days = dayAccumulator.newestFirst()
+        val daysTracked = dayAccumulator.daysTracked(today)
+        val lastSevenDays = lastDays(days, today, 7)
+        val totals = Totals(days.sumOf { it.folds }, days.sumOf { it.unfolds })
+        val todayEntries = entriesSince(startOfToday)
 
         return DashboardStats(
             totalFolds = totals.folds,
             totalUnfolds = totals.unfolds,
-            todayFolds = todayEvents.count { it.type == EventType.FOLD },
-            todayUnfolds = todayEvents.count { it.type == EventType.UNFOLD },
-            yesterdayUnfolds = window.count {
-                it.type == EventType.UNFOLD && it.timestamp >= startOfYesterday && it.timestamp < startOfToday
-            },
-            today = timeInStates(stateBefore(startOfToday), entries, startOfToday, now),
+            todayFolds = lastSevenDays[6].folds,
+            todayUnfolds = lastSevenDays[6].unfolds,
+            yesterdayUnfolds = lastSevenDays[5].unfolds,
+            today = timeInStates(stateBefore(startOfToday), todayEntries, startOfToday, now),
             allTime = history.durations,
-            hourlyUnfoldsToday = hourlyCounts(todayEvents, EventType.UNFOLD, zone),
-            lastSevenDays = dailyCounts(window, today, 7, zone),
+            hourlyUnfoldsToday = hourlyCounts(todayEntries.filterIsInstance<FoldEvent>(), EventType.UNFOLD, zone),
+            lastSevenDays = lastSevenDays,
             avgUnfoldsPerDay = if (daysTracked > 0) totals.unfolds.toDouble() / daysTracked else 0.0,
-            peakDay = peakDay(),
             longestUnfoldedMs = history.longestUnfoldedMs,
             avgUnfoldedSessionMs = history.avgUnfoldedSessionMs,
             mostActiveHour = mostActiveHour(),
-            trackingSince = history.firstTimestamp,
-            recent = recentEntries(RECENT_LIMIT),
-            days = days.newestFirst(),
+            recent = recent.newestFirst(),
+            lastEvent = recent.lastEntry as? FoldEvent,
+            days = days,
         )
     }
 
@@ -153,10 +179,6 @@ class FoldRepository private constructor(context: Context) {
             arrayOf(before.toString()),
         ).use { it.toEntries().firstOrNull()?.state }
 
-    private fun recentEntries(limit: Int): List<HistoryEntry> =
-        db.rawQuery("SELECT $COL_TS, $COL_TYPE FROM $TABLE ORDER BY $COL_TS DESC LIMIT $limit", null)
-            .use { it.toEntries() }
-
     /** Streams the whole history, oldest first, without holding it in memory. */
     private inline fun forEachEntry(action: (HistoryEntry) -> Unit) {
         db.rawQuery("SELECT $COL_TS, $COL_TYPE FROM $TABLE ORDER BY $COL_TS ASC", null).use { c ->
@@ -167,19 +189,6 @@ class FoldRepository private constructor(context: Context) {
     private fun Cursor.toEntries(): List<HistoryEntry> = buildList(count) {
         while (moveToNext()) add(FoldDatabase.entryOf(getLong(0), getInt(1)))
     }
-
-    private fun peakDay(): PeakDay? =
-        db.rawQuery(
-            """
-            SELECT date($COL_TS / 1000, 'unixepoch', 'localtime') AS d, COUNT(*) AS c
-            FROM $TABLE WHERE $COL_TYPE = ${EventType.UNFOLD.code}
-            GROUP BY d ORDER BY c DESC, d DESC LIMIT 1
-            """.trimIndent(),
-            null,
-        ).use { c ->
-            if (!c.moveToFirst()) return null
-            runCatching { PeakDay(LocalDate.parse(c.getString(0)), c.getInt(1)) }.getOrNull()
-        }
 
     private fun mostActiveHour(): Int? =
         db.rawQuery(
@@ -192,11 +201,10 @@ class FoldRepository private constructor(context: Context) {
         ).use { c -> if (c.moveToFirst()) c.getInt(0) else null }
 
     companion object {
-        /**
-         * More than the app shows, so the oldest visible row can still say how long the previous state lasted,
-         * and markers of deleted days (two each) don't crowd out events.
-         */
-        const val RECENT_LIMIT = 48
+        private const val RECENT_LIMIT = 15
+
+        /** Selects events from the first argument up to, but not including, the second. */
+        private const val IN_RANGE = "$COL_TS >= ? AND $COL_TS < ?"
 
         @Volatile
         private var instance: FoldRepository? = null

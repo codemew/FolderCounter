@@ -17,7 +17,8 @@ It is built for the **Galaxy Z Fold 8** and works on other Samsung foldables (Ga
   - average unfolds per day, busiest day, longest and average unfolded session, most active hour
   - progress toward the next fold milestone, with an estimate of when you'll reach it
   - a recent-activity timeline ("Folded · after 18m unfolded")
-- **Delete a day**: remove one day's records, for example after false readings, without resetting everything.
+- **Calendar**: every day's count at a glance, with the busiest day of the month marked. Tap a day to see its folds and
+  unfolds, set them to your own numbers, or delete the day.
 - **Foldable-aware layout**: one column on the cover screen, two columns on the inner screen.
   Folding and unfolding with the app open does not restart it.
 - **Small**: the release APK is about 2 MB. It has no internet permission, and all data stays on the device.
@@ -50,8 +51,9 @@ Book-style foldables switch between a tall cover screen and a nearly square inne
 
 ### If a day shows far too many folds
 
-Open **Tracking → Delete a day** and tap the day. If many of its changes were undone within a second, the dialog says so:
-those were false readings, which versions before 1.2.0 counted. Delete the day to remove them.
+Tap the day in the **Calendar**. If many of its changes were undone within a second, the dialog says so:
+those were false readings, which versions before 1.2.0 counted. Choose **Edit** to enter the right numbers, or
+**Delete** to remove the day.
 If it still happens on 1.2.0 or later, try without a magnetic case, mount or charger: a false reading that lasts
 longer than a second looks the same as a real fold to the app.
 
@@ -130,7 +132,7 @@ app/src/main/java/com/codemew/foldercounter/
 ├── tracking/    FoldTrackingService, FoldStateMachine (which changes count), FoldDetector (hinge sensor / display),
 │                LiveState (live feed to the UI), BootReceiver, TrackingNotification
 ├── widget/      FoldWidgetProvider, WidgetUpdater (responsive RemoteViews)
-└── ui/          MainActivity, DashboardScreen, AppearanceCard, DashboardViewModel,
+└── ui/          MainActivity, DashboardScreen, CalendarCard, DayDialog, AppearanceCard, DashboardViewModel,
                  components/ (liquid glass, controls and theme picker, charts, hinge visual)
 .github/workflows/release.yml   automatic signed releases from main
 scripts/setup-release-signing.sh   one-time creation of the release key and its GitHub secrets

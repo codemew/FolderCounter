@@ -3,6 +3,19 @@
 Each `## X.Y.Z` section becomes the notes of the matching GitHub release. The release workflow
 publishes a release whenever `versionName` in `app/build.gradle.kts` changes on `main`.
 
+## 1.3.0
+
+A calendar of your folds, where you can correct or delete any day.
+
+- **Calendar**: each day of the month shows its count, brighter for busier days, with a ring around the busiest day.
+  Use the arrows to look at earlier months.
+- **Set a day's numbers**: tap a day, then Edit, to replace what was recorded with your own numbers, for example
+  10 folds and 10 unfolds instead of 750. Totals, averages, charts, the widget and the notification follow. If you
+  set today's numbers, new folds are added to them. You can also fill in days from before you had the app.
+- **Delete a day** moved into the calendar: tap the day, then Delete.
+- Time folded and unfolded on a day you edit stays as it was recorded. The day's folds leave Recent activity,
+  because your numbers replace them.
+
 ## 1.2.0
 
 Fixes days with far too many folds, and lets you delete a single day.

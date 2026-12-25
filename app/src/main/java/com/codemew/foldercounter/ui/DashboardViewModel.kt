@@ -8,6 +8,7 @@ import com.codemew.foldercounter.appearance.GlassLevels
 import com.codemew.foldercounter.data.DashboardStats
 import com.codemew.foldercounter.data.FoldRepository
 import com.codemew.foldercounter.data.Prefs
+import com.codemew.foldercounter.data.Totals
 import com.codemew.foldercounter.tracking.LiveFoldState
 import com.codemew.foldercounter.tracking.LiveState
 import com.codemew.foldercounter.tracking.TrackingController
@@ -132,6 +133,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun resetData() {
         viewModelScope.launch(Dispatchers.IO) {
             repository.reset()
+            WidgetUpdater.updateAll(getApplication())
+        }
+    }
+
+    fun setDay(date: LocalDate, counts: Totals) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setDay(date, ZoneId.systemDefault(), counts)
             WidgetUpdater.updateAll(getApplication())
         }
     }

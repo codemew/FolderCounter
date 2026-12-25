@@ -166,6 +166,7 @@ private fun DashboardRoute(
                         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                 )
             },
+            onSetDay = viewModel::setDay,
             onDeleteDay = viewModel::deleteDay,
             onReset = viewModel::resetData,
         )
